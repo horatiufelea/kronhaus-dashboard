@@ -1061,6 +1061,7 @@
       <input class="grow" type="text" id="lSearch" placeholder="Caută nume, telefon, email, oraș, notă…">
       <select id="lSrc" style="width:auto"></select>
       <select id="lWho" style="width:auto"></select>
+      <select id="lForm" style="width:auto"></select>
     </div>
     <div class="toolbar"><div class="seg" id="lSeg"></div></div>
     <div id="lWrap"></div>
@@ -4243,8 +4244,12 @@ $("#cTests").addEventListener("change",e=>{ CTESTS=e.target.checked; renderContr
 // browserul să schimbe DOAR coloanele status, assigned_to, note, contacted_at, demo_at.
 const L_STATUS = [["nou","Nou"],["contactat","Contactat"],["demo_programat","Demo programat"],["demo_facut","Demo făcut"],["necalificat","Necalificat"]];
 const L_SRC = { site:"Site", google:"Google", facebook:"Facebook", instagram:"Instagram", manual:"Manual" };
+// formularele de pe site (hungary.vorwerk-thermomix.com): demo, recrutare consultanți, contact, newsletter
+const L_FORM = { demo:"Cerere demo", consultant:"Vrea să fie consultant", contact:"Contact", newsletter:"Newsletter" };
+const lFormLbl = f => L_FORM[f] || f || "";
+const lWork = l => l.form!=="newsletter";      // newsletter-ul nu intră la „noi / nealocate”
 const L_SALE_TIP = "Se completează singur din comenzi: telefonul lead-ului e găsit la o comandă încasată (factură plătită, card sau transfer confirmat). Nu se poate modifica de mână.";
-let LEADS = [], LEADS_AT = null, LF = { st:"all", src:"", who:"", q:"" }, LDR_OPEN = false;
+let LEADS = [], LEADS_AT = null, LF = { st:"all", src:"", who:"", form:"", q:"" }, LDR_OPEN = false;
 const lTeam = () => TEAM_ROWS.filter(r=>r.active && r.email);
 const lWho = em => { if(!em) return ""; const r=TEAM_ROWS.find(x=>String(x.email).toLowerCase()===String(em).toLowerCase()); return r ? r.first_name : em; };
 const lName = l => l.name || (l.raw && l.raw.error ? "(lead Meta necitit)" : (l.email || l.phone || "(fără nume)"));
@@ -4257,7 +4262,7 @@ const lWhoOpts = cur => { const T=lTeam(); let h='<option value="">— nealocat 
 const lStOpts = cur => L_STATUS.map(([k,t])=>`<option value="${k}" ${cur===k?"selected":""}>${t}</option>`).join("");
 
 async function leadCount(){
-  try{ const { count } = await sb.from("leads").select("id",{count:"exact",head:true}).eq("status","nou");
+  try{ const { count } = await sb.from("leads").select("id",{count:"exact",head:true}).eq("status","nou").or("form.is.null,form.neq.newsletter");
        const nc=$("#navCntLead"); if(nc) nc.textContent = count||""; }catch(e){}
 }
 
@@ -4283,7 +4288,7 @@ function lSaleCell(l){
 }
 
 function renderLeads(){
-  const nNew = LEADS.filter(l=>l.status==="nou").length;
+  const nNew = LEADS.filter(l=>l.status==="nou" && lWork(l)).length;
   const nc=$("#navCntLead"); if(nc) nc.textContent = nNew||"";
   $("#lSync").innerHTML = ic("inbox",13)+" Leadurile intră singure: formularele de pe site și reclamele Facebook/Instagram · încărcate la "+(LEADS_AT?LEADS_AT.toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"—")+" · coloana „Vânzare” "+ic("lock",12)+" se completează singură din comenzi";
 
@@ -4293,22 +4298,25 @@ function renderLeads(){
   $("#lWho").innerHTML = '<option value="">Toate colegele</option>'+`<option value="__none" ${LF.who==="__none"?"selected":""}>Nealocate (${LEADS.filter(l=>!l.assigned_to).length})</option>`
     + lTeam().map(r=>{ const e=String(r.email).toLowerCase(); return `<option value="${esc(e)}" ${LF.who===e?"selected":""}>${esc(r.first_name)} (${LEADS.filter(l=>String(l.assigned_to||"").toLowerCase()===e).length})</option>`; }).join("");
   $("#lWho").classList.toggle("fon", !!LF.who);
+  const forms=[...new Set([...Object.keys(L_FORM), ...LEADS.map(l=>l.form).filter(Boolean)])];
+  $("#lForm").innerHTML = '<option value="">Toate formularele</option>'+forms.map(f=>`<option value="${esc(f)}" ${LF.form===f?"selected":""}>${esc(lFormLbl(f))} (${LEADS.filter(l=>l.form===f).length})</option>`).join("");
+  $("#lForm").classList.toggle("fon", !!LF.form);
   const q=LF.q.trim().toLowerCase(), qd=q.replace(/\D/g,"");
-  const base = LEADS.filter(l=>(!LF.src || l.source===LF.src)
+  const base = LEADS.filter(l=>(!LF.src || l.source===LF.src) && (!LF.form || l.form===LF.form)
     && (!LF.who || (LF.who==="__none" ? !l.assigned_to : String(l.assigned_to||"").toLowerCase()===LF.who))
     && (!q || [l.name,l.email,l.city,l.campaign,l.note,l.message].join(" ").toLowerCase().includes(q) || (qd.length>=4 && String(l.phone||"").replace(/\D/g,"").includes(qd))));
   const cnt = k => k==="all" ? base.length : k==="sale" ? base.filter(lIsSale).length : base.filter(l=>l.status===k).length;
   $("#lSeg").innerHTML = [["all","Toate"],...L_STATUS,["sale","Vândute"]].map(([k,t])=>`<button data-f="${k}" class="${LF.st===k?'on':''}">${k==="sale"?ic("lock",12)+" ":""}${t} <span class="day">${cnt(k)}</span></button>`).join("");
 
   // cifre
-  const nB=base.length, nS=cnt("sale"), nDp=cnt("demo_programat"), nDf=cnt("demo_facut"), nN=cnt("nou"), nU=base.filter(l=>!l.assigned_to).length;
+  const nB=base.length, nS=cnt("sale"), nDp=cnt("demo_programat"), nDf=cnt("demo_facut"), nN=cnt("nou"), nU=base.filter(l=>!l.assigned_to && lWork(l)).length;
   $("#lKpis").innerHTML = [
     {n:nB, l:"Leaduri", e:nN+" noi · "+nU+" nealocate", c:"k-blue", i:"inbox"},
     {n:nDp, l:"Demo programate", e:nDf+" demo făcute", c:"k-amber", i:"calendar"},
     {n:nS, l:"Vânzări (din comenzi)", e:(nB?Math.round(nS*100/nB):0)+"% din leaduri · se calculează singur", c:"k-green", i:"lock", bar:nB?Math.round(nS*100/nB):0},
     {n:cnt("necalificat"), l:"Necalificate", e:"nu sunt clienți potriviți", c:"k-purple", i:"x"},
   ].map(k=>`<div class="kpi ${k.c}"><div class="n">${k.n}</div><div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
-  const nUN = LEADS.filter(l=>l.status==="nou" && !l.assigned_to).length;
+  const nUN = LEADS.filter(l=>l.status==="nou" && !l.assigned_to && lWork(l)).length;
   $("#lBanner").innerHTML = !LEADS.length
     ? `<div class="hint">${ic("inbox",17)}<span><b>Încă n-a venit niciun lead.</b> Apar aici singure imediat ce sunt legate formularele de pe site și reclamele Facebook/Instagram.</span></div>`
     : nUN ? `<div class="hint" id="lGo" style="cursor:pointer">${ic("alert",17)}<span><b>${nUN} ${nUN===1?'lead nou nu e alocat':'leaduri noi nu sunt alocate'}</b> — alegeți o colegă din coloana „Consultant”.</span></div>` : "";
@@ -4321,7 +4329,7 @@ function renderLeads(){
     ${L.map(l=>`<tr data-id="${esc(l.id)}" class="${l.status==='nou'?'lnew':''}">
       <td class="day">${lWhen(l.created_at)}</td>
       <td><div class="nm">${esc(lName(l))}</div><div class="em">${l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:""}${l.phone&&l.email?" · ":""}${esc(l.email||"")}${l.city?" · "+esc(l.city):""}</div></td>
-      <td><span class="lsrc s-${esc(l.source)}">${esc(L_SRC[l.source]||l.source)}</span><div class="em">${esc(l.campaign||l.form||"")}</div></td>
+      <td><span class="lsrc s-${esc(l.source)}">${esc(L_SRC[l.source]||l.source)}</span><div class="em">${esc([lFormLbl(l.form), l.campaign].filter(Boolean).join(" · "))}</div></td>
       <td><select data-k="assigned_to">${lWhoOpts(l.assigned_to)}</select></td>
       <td><select data-k="status" class="lst-${esc(l.status)}">${lStOpts(l.status)}</select>${l.demo_at?`<div class="em">demo ${lWhen(l.demo_at)}</div>`:""}</td>
       <td>${lSaleCell(l)}</td>
@@ -4366,8 +4374,8 @@ function openLead(l){
         ${kv("Telefon", l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:"")}
         ${kv("Email", l.email?`<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`:"")}
         ${kv("Oraș", esc(l.city||""))}
-        ${kv("Mesaj", esc(l.message||""))}
-        ${kv("Formular", esc(l.form||""))}
+        ${kv("Mesaj", esc(l.message||"").split(String.fromCharCode(10)).join("<br>"))}
+        ${kv("Formular", esc(lFormLbl(l.form)))}
         ${kv("Campanie", esc(l.campaign||""))}
         ${kv("UTM", esc([u.source,u.medium,u.content,u.term].filter(Boolean).join(" · ")))}
         ${kv("Reclamă", esc(u.ad_name||""))}
@@ -4402,6 +4410,7 @@ function openLead(l){
 $("#lSearch").addEventListener("input",e=>{ LF.q=e.target.value; renderLeads(); });
 $("#lSrc").addEventListener("change",e=>{ LF.src=e.target.value; renderLeads(); });
 $("#lWho").addEventListener("change",e=>{ LF.who=e.target.value; renderLeads(); });
+$("#lForm").addEventListener("change",e=>{ LF.form=e.target.value; renderLeads(); });
 $("#lSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; LF.st=b.dataset.f; renderLeads(); });
 // leadurile noi apar singure: la 2 minute, doar când modulul e deschis și nu editezi nimic
 setInterval(()=>{
