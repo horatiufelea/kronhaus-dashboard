@@ -4244,8 +4244,8 @@ $("#cTests").addEventListener("change",e=>{ CTESTS=e.target.checked; renderContr
 // browserul să schimbe DOAR coloanele status, assigned_to, note, contacted_at, demo_at.
 const L_STATUS = [["nou","Nou"],["contactat","Contactat"],["demo_programat","Demo programat"],["demo_facut","Demo făcut"],["necalificat","Necalificat"]];
 const L_SRC = { site:"Site", google:"Google", facebook:"Facebook", instagram:"Instagram", manual:"Manual" };
-// formularele de pe site (hungary.vorwerk-thermomix.com): demo, recrutare consultanți, contact, newsletter
-const L_FORM = { demo:"Cerere demo", consultant:"Vrea să fie consultant", contact:"Contact", newsletter:"Newsletter" };
+// formularele de pe site (hungary.vorwerk-thermomix.com): demo, recrutare consultanți, contact
+const L_FORM = { demo:"Cerere demo", consultant:"Vrea să fie consultant", contact:"Contact" };   // newsletter-ul NU e lead (nu se mai primește)
 const lFormLbl = f => L_FORM[f] || f || "";
 const lWork = l => l.form!=="newsletter";      // newsletter-ul nu intră la „noi / nealocate”
 const L_SALE_TIP = "Se completează singur din comenzi: telefonul lead-ului e găsit la o comandă încasată (factură plătită, card sau transfer confirmat). Nu se poate modifica de mână.";
