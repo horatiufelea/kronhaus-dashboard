@@ -4250,8 +4250,10 @@ const lFormLbl = f => L_FORM[f] || f || "";
 const lWork = l => l.form!=="newsletter";      // newsletter-ul nu intră la „noi / nealocate”
 const L_SALE_TIP = "Se completează singur din comenzi: telefonul lead-ului e găsit la o comandă încasată (factură plătită, card sau transfer confirmat). Nu se poate modifica de mână.";
 let LEADS = [], LEADS_AT = null, LF = { st:"all", src:"", who:"", form:"", q:"" }, LDR_OPEN = false;
-const lTeam = () => TEAM_ROWS.filter(r=>r.active && r.email);
-const lWho = em => { if(!em) return ""; const r=TEAM_ROWS.find(x=>String(x.email).toLowerCase()===String(em).toLowerCase()); return r ? r.first_name : em; };
+// consultanții vin din lista „Consultanți” (tabelul consultants); leadul ține emailul consultantului
+let L_CONS = [];
+const lTeam = () => L_CONS.filter(r=>r.email).map(r=>({ email:String(r.email).trim(), first_name:r.name, phone:r.phone }));
+const lWho = em => { if(!em) return ""; const r=lTeam().find(x=>x.email.toLowerCase()===String(em).toLowerCase()); return r ? r.first_name : em; };
 const lName = l => l.name || (l.raw && l.raw.error ? "(lead Meta necitit)" : (l.email || l.phone || "(fără nume)"));
 const lIsSale = l => !!(l._sale && l._sale.is_sale);
 const lWhen = ts => ts ? new Date(ts).toLocaleString("ro-RO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "—";
@@ -4267,11 +4269,13 @@ async function leadCount(){
 }
 
 async function loadLeads(){
-  const [a,b,c] = await Promise.all([
+  const [a,b,c,d] = await Promise.all([
     sb.from("leads").select("*").order("created_at",{ascending:false}).limit(3000),
     sb.from("v_lead_sale").select("lead_id,is_sale,matched_order_key,matched_order_day"),
-    sb.from("v_lead_name_hint").select("lead_id,order_key")
+    sb.from("v_lead_name_hint").select("lead_id,order_key"),
+    sb.from("consultants").select("name,email,phone").order("name")
   ]);
+  if(!d.error) L_CONS = d.data||[];
   if(a.error){ $("#lWrap").innerHTML='<div class="empty">Eroare: '+esc(a.error.message)+'</div>'; return; }
   const sale={}; (b.data||[]).forEach(x=>sale[x.lead_id]=x);
   const hint={}; (c.data||[]).forEach(x=>{ (hint[x.lead_id]=hint[x.lead_id]||[]).push(x.order_key); });
@@ -4295,8 +4299,8 @@ function renderLeads(){
   // filtre
   $("#lSrc").innerHTML = '<option value="">Toate sursele</option>'+Object.keys(L_SRC).map(k=>`<option value="${k}" ${LF.src===k?"selected":""}>${L_SRC[k]} (${LEADS.filter(l=>l.source===k).length})</option>`).join("");
   $("#lSrc").classList.toggle("fon", !!LF.src);
-  $("#lWho").innerHTML = '<option value="">Toate colegele</option>'+`<option value="__none" ${LF.who==="__none"?"selected":""}>Nealocate (${LEADS.filter(l=>!l.assigned_to).length})</option>`
-    + lTeam().map(r=>{ const e=String(r.email).toLowerCase(); return `<option value="${esc(e)}" ${LF.who===e?"selected":""}>${esc(r.first_name)} (${LEADS.filter(l=>String(l.assigned_to||"").toLowerCase()===e).length})</option>`; }).join("");
+  $("#lWho").innerHTML = '<option value="">Toți consultanții</option>'+`<option value="__none" ${LF.who==="__none"?"selected":""}>Nealocate (${LEADS.filter(l=>!l.assigned_to).length})</option>`
+    + lTeam().map(r=>{ const e=r.email.toLowerCase(); const n=LEADS.filter(l=>String(l.assigned_to||"").toLowerCase()===e).length; return `<option value="${esc(e)}" ${LF.who===e?"selected":""}>${esc(r.first_name)}${n?" ("+n+")":""}</option>`; }).join("");
   $("#lWho").classList.toggle("fon", !!LF.who);
   const forms=[...new Set([...Object.keys(L_FORM), ...LEADS.map(l=>l.form).filter(Boolean)])];
   $("#lForm").innerHTML = '<option value="">Toate formularele</option>'+forms.map(f=>`<option value="${esc(f)}" ${LF.form===f?"selected":""}>${esc(lFormLbl(f))} (${LEADS.filter(l=>l.form===f).length})</option>`).join("");
@@ -4319,7 +4323,7 @@ function renderLeads(){
   const nUN = LEADS.filter(l=>l.status==="nou" && !l.assigned_to && lWork(l)).length;
   $("#lBanner").innerHTML = !LEADS.length
     ? `<div class="hint">${ic("inbox",17)}<span><b>Încă n-a venit niciun lead.</b> Apar aici singure imediat ce sunt legate formularele de pe site și reclamele Facebook/Instagram.</span></div>`
-    : nUN ? `<div class="hint" id="lGo" style="cursor:pointer">${ic("alert",17)}<span><b>${nUN} ${nUN===1?'lead nou nu e alocat':'leaduri noi nu sunt alocate'}</b> — alegeți o colegă din coloana „Consultant”.</span></div>` : "";
+    : nUN ? `<div class="hint" id="lGo" style="cursor:pointer">${ic("alert",17)}<span><b>${nUN} ${nUN===1?'lead nou nu e alocat':'leaduri noi nu sunt alocate'}</b> — alegeți consultantul din coloana „Consultant”.</span></div>` : "";
   const g=$("#lGo"); if(g) g.onclick=()=>{ LF.who="__none"; LF.st="nou"; renderLeads(); };
 
   // tabel
@@ -4381,7 +4385,7 @@ function openLead(l){
         ${kv("Reclamă", esc(u.ad_name||""))}
       </div></div>
       <div class="sect lform"><h4>Lucru pe lead</h4>
-        <label>Consultant</label><select id="ldWho">${lWhoOpts(l.assigned_to)}</select>
+        <label>Consultant</label><select id="ldWho">${lWhoOpts(l.assigned_to)}</select>${(()=>{ const c=lTeam().find(x=>x.email.toLowerCase()===String(l.assigned_to||"").toLowerCase()); return c&&c.phone?`<div class="em" style="margin-top:4px">Telefon consultant: <a href="tel:${esc(String(c.phone).replace(/[^\d+]/g,""))}">${esc(c.phone)}</a></div>`:""; })()}
         <label>Status</label><select id="ldSt">${lStOpts(l.status)}</select>
         <label>Data demo</label><input type="datetime-local" id="ldDemo" value="${lDtLocal(l.demo_at)}">
         <label>Notă</label><textarea id="ldNote" rows="4" placeholder="ex. sunat, revine marți; vrea demo acasă">${esc(l.note||"")}</textarea>
