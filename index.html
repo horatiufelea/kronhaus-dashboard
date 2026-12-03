@@ -1062,6 +1062,7 @@
       <select id="lSrc" style="width:auto"></select>
       <select id="lWho" style="width:auto"></select>
       <select id="lForm" style="width:auto"></select>
+      <label class="btn ghost" id="lImpLbl" title="Leadurile din formularele Facebook/Instagram (Instant Forms): în Meta → Instant Forms → Download, apoi alegeți fișierul aici"><i data-ic="file"></i>Import din Meta<input type="file" id="lFile" accept=".csv,.tsv,.txt,.xlsx,.xls" hidden></label>
     </div>
     <div class="toolbar"><div class="seg" id="lSeg"></div></div>
     <div id="lWrap"></div>
@@ -4294,7 +4295,7 @@ function lSaleCell(l){
 function renderLeads(){
   const nNew = LEADS.filter(l=>l.status==="nou" && lWork(l)).length;
   const nc=$("#navCntLead"); if(nc) nc.textContent = nNew||"";
-  $("#lSync").innerHTML = ic("inbox",13)+" Leadurile intră singure: formularele de pe site și reclamele Facebook/Instagram · încărcate la "+(LEADS_AT?LEADS_AT.toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"—")+" · coloana „Vânzare” "+ic("lock",12)+" se completează singură din comenzi";
+  $("#lSync").innerHTML = ic("inbox",13)+" Leadurile de pe site intră singure; cele din formularele Facebook/Instagram se aduc cu „Import din Meta” · încărcate la "+(LEADS_AT?LEADS_AT.toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"—")+" · coloana „Vânzare” "+ic("lock",12)+" se completează singură din comenzi";
 
   // filtre
   $("#lSrc").innerHTML = '<option value="">Toate sursele</option>'+Object.keys(L_SRC).map(k=>`<option value="${k}" ${LF.src===k?"selected":""}>${L_SRC[k]} (${LEADS.filter(l=>l.source===k).length})</option>`).join("");
@@ -4413,6 +4414,109 @@ function openLead(l){
 
 $("#lSearch").addEventListener("input",e=>{ LF.q=e.target.value; renderLeads(); });
 $("#lSrc").addEventListener("change",e=>{ LF.src=e.target.value; renderLeads(); });
+/* ---- Import leaduri din formularele Meta (Instant Forms): fișierul descărcat din Meta → Hub ----
+   Meta dă CSV (de obicei UTF-16, cu TAB) sau Excel. Coloane: id, created_time, ad_name, adset_name, campaign_name, form_name, platform (fb/ig),
+   apoi întrebările: full_name, phone_number („p:+36…”), email, city + întrebările proprii. Același lead importat de 2 ori nu se dublează (external_id = meta-<id>). */
+const lNormH = h => String(h||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+function lParseCSV(t, d){
+  const rows=[]; let row=[], f="", q=false;
+  for(let i=0;i<t.length;i++){ const c=t[i];
+    if(q){ if(c==='"'){ if(t[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+    else if(c==='"') q=true;
+    else if(c===d){ row.push(f); f=""; }
+    else if(c==="\n"){ row.push(f); rows.push(row); row=[]; f=""; }
+    else if(c!=="\r") f+=c; }
+  if(f!=="" || row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+async function lReadFile(f){
+  const buf=new Uint8Array(await f.arrayBuffer());
+  if(buf[0]===0x50 && buf[1]===0x4B || /\.xlsx?$/i.test(f.name)){   // Excel
+    await csXLSX(); const wb=XLSX.read(buf,{ type:"array" });
+    return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{ header:1, defval:"", raw:false });
+  }
+  let enc="utf-8";
+  if(buf[0]===0xFF && buf[1]===0xFE) enc="utf-16le"; else if(buf[0]===0xFE && buf[1]===0xFF) enc="utf-16be";
+  else if(buf.length>3 && buf[1]===0 && buf[3]===0) enc="utf-16le";
+  const t=new TextDecoder(enc).decode(buf).replace(/^\uFEFF/,"");
+  const first=t.split("\n")[0]; const cnt=ch=>first.split(ch).length;
+  const d = cnt("\t")>=cnt(",") && cnt("\t")>=cnt(";") ? "\t" : cnt(";")>cnt(",") ? ";" : ",";
+  return lParseCSV(t, d);
+}
+const L_META_STD = new Set(["id","created_time","ad_id","ad_name","adset_id","adset_name","campaign_id","campaign_name","form_id","form_name","is_organic","platform","lead_status","inbox_url","full_name","first_name","last_name","phone_number","email","city","zip_code","post_code","street_address","state","province","country","created","date","name","phone","source","form","stage","owner","labels","lead_id"]);
+function lMetaRows(aoa){
+  const hi=aoa.slice(0,8).findIndex(r=>r.some(x=>/^(id|created_time|full_name|phone_number|email|lead_id)$/.test(lNormH(x))));
+  if(hi<0) return null;
+  const H=aoa[hi].map(x=>String(x||"").trim()), N=H.map(lNormH);
+  const out=[];
+  aoa.slice(hi+1).forEach(r=>{
+    if(!r || !r.some(x=>String(x||"").trim())) return;
+    const o={}; N.forEach((k,i)=>{ const v=String(r[i]??"").trim(); if(k && v) o[k]=v; });
+    const g=(...ks)=>{ for(const k of ks){ if(o[k]) return o[k]; } return ""; };
+    const id=g("id","lead_id").replace(/^[a-z]+:/i,"");
+    const isTest = Object.values(o).some(v=>/<test lead|dummy data/i.test(v));
+    let name=g("full_name","name","nev","nume","teljes_nev");
+    if(!name) name=[g("last_name","vezeteknev"), g("first_name","keresztnev")].filter(Boolean).join(" ");
+    const phone=g("phone_number","phone","telefonszam","telefon").replace(/^p:/i,"").trim();
+    const email=g("email","e_mail").toLowerCase();
+    const city=g("city","varos","telepules","oras");
+    const plat=g("platform").toLowerCase();
+    const src = /^(ig|instagram)/.test(plat) ? "instagram" : "facebook";
+    const formName=g("form_name","form");
+    const fn=lNormH(formName);
+    const form = /demo|bemutat|kostol|fozes|show/.test(fn) ? "demo" : /tanacsad|consult|karrier|career|join|csatlakoz|munka|job|recrut/.test(fn) ? "consultant" : /kapcsolat|contact/.test(fn) ? "contact" : null;
+    const ct=g("created_time","created","date"); const cd=ct?new Date(ct):null;
+    const addr=(g("street_address")||g("zip_code","post_code")) ? [g("street_address"), [g("zip_code","post_code"), city].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "";
+    const extra=H.map((h,i)=>[h,N[i]]).filter(([h,k])=>k && !L_META_STD.has(k) && o[k]).map(([h,k])=>h.replace(/_/g," ").replace(/\s+/g," ").trim()+": "+o[k]);
+    const message=[formName?"Formular Meta: "+formName:"", ...extra, addr?"Adresă: "+addr:""].filter(Boolean).join("\n") || null;
+    out.push({ test:isTest, row:{
+      source:src, form, name:name||null, phone:phone||null, email:email||null, city:city||null, message,
+      campaign:g("campaign_name")||null,
+      utm:{ source: src==="instagram"?"ig":"fb", medium:"lead_ad", campaign:g("campaign_name")||undefined, content:g("ad_name")||undefined, adset:g("adset_name")||undefined, form:formName||undefined, organic:g("is_organic")||undefined },
+      external_id: "meta-"+(id || lNormH((ct||"")+"_"+(phone||email||name))),
+      created_at: cd && !isNaN(cd) ? cd.toISOString() : undefined,
+      raw:o } });
+  });
+  return out;
+}
+$("#lFile").addEventListener("change", async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  let items;
+  try{ items=lMetaRows(await lReadFile(f)); }catch(err){ toast("Nu am putut citi fișierul: "+err.message); return; }
+  if(!items){ toast("Nu pare fișierul cu leaduri din Meta (lipsesc coloanele id / full_name / phone_number)."); return; }
+  lImport(items, f.name);
+});
+function lImport(items, fname){
+  const have=new Set(LEADS.map(l=>l.external_id).filter(Boolean));
+  items.forEach(i=>{ i.st = i.test ? "test" : !(i.row.name||i.row.phone||i.row.email) ? "empty" : have.has(i.row.external_id) ? "have" : "new"; });
+  const seen=new Set(); items.forEach(i=>{ if(i.st==="new"){ if(seen.has(i.row.external_id)) i.st="have"; seen.add(i.row.external_id); } });
+  const todo=items.filter(i=>i.st==="new"), cnt=k=>items.filter(i=>i.st===k).length;
+  const STL={ new:'<span class="chip c-ok">nou</span>', have:'<span class="chip c-grey">deja în Hub</span>', test:'<span class="chip c-grey">test Meta</span>', empty:'<span class="chip c-warn">fără date</span>' };
+  const scrim=document.createElement("div"); scrim.className="scrim";
+  const dr=document.createElement("div"); dr.className="drawer wide";
+  dr.innerHTML=`<header><div><p class="dtitle">Import leaduri din Meta</p><p class="dsub">${esc(fname)} · ${items.length} ${items.length===1?'lead citit':'leaduri citite'}</p></div><button class="x" id="closeDr">×</button></header>
+    <div class="body">
+      <p class="cnote" style="margin:0 0 10px"><b>${todo.length}</b> noi · ${cnt("have")} deja în Hub (nu se dublează)${cnt("test")?` · ${cnt("test")} ${cnt("test")===1?'lead':'leaduri'} de test Meta (sărite)`:''}${cnt("empty")?` · ${cnt("empty")} fără nume/telefon/email (sărite)`:''}. Leadurile noi intră cu status „Nou”, nealocate.</p>
+      <div class="tscroll" style="max-height:55vh"><table class="itable"><thead><tr><th>Primit</th><th>Nume</th><th>Telefon / email</th><th>Sursă</th><th>Formular</th><th></th></tr></thead><tbody>
+      ${items.map(i=>`<tr><td class="day">${i.row.created_at?lWhen(i.row.created_at):"—"}</td><td><b>${esc(i.row.name||"")}</b>${i.row.city?`<div class="sub2">${esc(i.row.city)}</div>`:""}</td>
+        <td>${esc(i.row.phone||"")}${i.row.phone&&i.row.email?"<br>":""}${esc(i.row.email||"")}</td><td><span class="lsrc s-${i.row.source}">${L_SRC[i.row.source]}</span></td>
+        <td>${esc(lFormLbl(i.row.form)||i.row.utm.form||"")}</td><td>${STL[i.st]}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="actions"><button class="btn go" id="lImpGo" ${todo.length?'':'disabled'}>Importă ${todo.length} ${todo.length===1?'lead':'leaduri'}</button><button class="btn ghost" id="lImpNo">Renunță</button></div>
+      <div class="err" id="lImpErr"></div></div>`;
+  document.body.append(scrim,dr);
+  const close=()=>{ scrim.remove(); dr.remove(); }; scrim.onclick=close; dr.querySelector("#closeDr").onclick=close; dr.querySelector("#lImpNo").onclick=close;
+  dr.querySelector("#lImpGo").onclick=async()=>{
+    const b=dr.querySelector("#lImpGo"); b.disabled=true; b.innerHTML='<span class="spin"></span>Import…';
+    const rows=todo.map(i=>{ const r={...i.row}; if(!r.created_at) delete r.created_at; return r; });
+    let err=null;
+    for(let k=0;k<rows.length && !err;k+=200){
+      const r=await sb.from("leads").upsert(rows.slice(k,k+200),{ onConflict:"source,external_id", ignoreDuplicates:true });
+      if(r.error) err=r.error.message; }
+    if(err){ b.disabled=false; b.textContent="Încearcă din nou"; dr.querySelector("#lImpErr").textContent="Eroare: "+err; return; }
+    close(); toast("Import gata ✓ — "+rows.length+" "+(rows.length===1?"lead nou":"leaduri noi")); loadLeads();
+  };
+}
 $("#lWho").addEventListener("change",e=>{ LF.who=e.target.value; renderLeads(); });
 $("#lForm").addEventListener("change",e=>{ LF.form=e.target.value; renderLeads(); });
 $("#lSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; LF.st=b.dataset.f; renderLeads(); });
