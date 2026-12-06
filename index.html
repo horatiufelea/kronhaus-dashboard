@@ -140,6 +140,8 @@
   .ltbl select.lst-nou{background:var(--bluebg);color:var(--blue);font-weight:600}
   .ltbl select.lst-demo_facut{background:var(--okbg);color:var(--ok);font-weight:600}
   .ltbl select.lst-necalificat{color:var(--grey)}
+  .ltbl select.lst-sunat_office{background:var(--warnbg,#fff4e0);color:var(--warn,#b26a00);font-weight:600}
+  .ltbl select:disabled{opacity:.55;cursor:not-allowed}
   .ltbl tbody tr{cursor:pointer}
   .ltbl tbody tr.lnew td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
   .lsale{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;white-space:nowrap;padding:3px 9px;border-radius:999px;
@@ -4246,7 +4248,8 @@ $("#cTests").addEventListener("change",e=>{ CTESTS=e.target.checked; renderContr
 // REGULA DE AUR: statusul de VÂNZARE nu se bifează de mână. Vine din view-ul v_lead_sale
 // (telefonul lead-ului = telefonul unei comenzi ÎNCASATE din v_orders_truth). Baza de date lasă
 // browserul să schimbe DOAR coloanele status, assigned_to, note, contacted_at, demo_at.
-const L_STATUS = [["nou","Nou"],["contactat","Contactat"],["demo_programat","Demo programat"],["demo_facut","Demo făcut"],["necalificat","Necalificat"]];
+// fluxul (owner 06.12): Nou → Office sună clientul → „Sunat Office” → abia apoi se dă unui consultant → Contactat / Demo…
+const L_STATUS = [["nou","Nou"],["sunat_office","Sunat Office"],["contactat","Contactat"],["demo_programat","Demo programat"],["demo_facut","Demo făcut"],["necalificat","Necalificat"]];
 const L_SRC = { site:"Site", google:"Google", facebook:"Facebook", instagram:"Instagram", manual:"Manual" };
 // formularele de pe site (hungary.vorwerk-thermomix.com): demo, recrutare consultanți, contact
 const L_FORM = { demo:"Cerere demo", consultant:"Vrea să fie consultant", contact:"Contact" };   // newsletter-ul NU e lead (nu se mai primește)
@@ -4265,6 +4268,8 @@ const lDtLocal = ts => { if(!ts) return ""; const d=new Date(ts), p=n=>String(n)
   return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); };
 const lWhoOpts = cur => { const T=lTeam(); let h='<option value="">— nealocat —</option>'+T.map(r=>`<option value="${esc(r.email)}" ${cur&&String(cur).toLowerCase()===String(r.email).toLowerCase()?"selected":""}>${esc(r.first_name)}</option>`).join("");
   if(cur && !T.some(r=>String(r.email).toLowerCase()===String(cur).toLowerCase())) h+=`<option value="${esc(cur)}" selected>${esc(cur)}</option>`; return h; };
+const L_NEED_OFFICE = "Întâi îl sună Office și pune statusul „Sunat Office”; abia apoi se alege consultantul.";
+const lWhoLocked = l => l.status==="nou" && !l.assigned_to;
 const lStOpts = cur => L_STATUS.map(([k,t])=>`<option value="${k}" ${cur===k?"selected":""}>${t}</option>`).join("");
 
 async function leadCount(){
@@ -4345,16 +4350,19 @@ function renderLeads(){
   // cifre
   const nB=base.length, nS=cnt("sale"), nDp=cnt("demo_programat"), nDf=cnt("demo_facut"), nN=cnt("nou"), nU=base.filter(l=>!l.assigned_to && lWork(l)).length;
   $("#lKpis").innerHTML = [
-    {n:nB, l:"Leaduri", e:nN+" noi · "+nU+" nealocate", c:"k-blue", i:"inbox"},
+    {n:nB, l:"Leaduri", e:nN+" de sunat (Office) · "+base.filter(l=>l.status==="sunat_office" && !l.assigned_to).length+" așteaptă consultant", c:"k-blue", i:"inbox"},
     {n:nDp, l:"Demo programate", e:nDf+" demo făcute", c:"k-amber", i:"calendar"},
     {n:nS, l:"Vânzări (din comenzi)", e:(nB?Math.round(nS*100/nB):0)+"% din leaduri · se calculează singur", c:"k-green", i:"lock", bar:nB?Math.round(nS*100/nB):0},
     {n:cnt("necalificat"), l:"Necalificate", e:"nu sunt clienți potriviți", c:"k-purple", i:"x"},
   ].map(k=>`<div class="kpi ${k.c}"><div class="n">${k.n}</div><div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
-  const nUN = LEADS.filter(l=>l.status==="nou" && !l.assigned_to && lWork(l)).length;
+  const nUN = LEADS.filter(l=>l.status==="nou" && lWork(l)).length;
+  const nWC = LEADS.filter(l=>l.status==="sunat_office" && !l.assigned_to && lWork(l)).length;
   $("#lBanner").innerHTML = !LEADS.length
     ? `<div class="hint">${ic("inbox",17)}<span><b>Încă n-a venit niciun lead.</b> Apar aici singure imediat ce sunt legate formularele de pe site și reclamele Facebook/Instagram.</span></div>`
-    : nUN ? `<div class="hint" id="lGo" style="cursor:pointer">${ic("alert",17)}<span><b>${nUN} ${nUN===1?'lead nou nu e alocat':'leaduri noi nu sunt alocate'}</b> — alegeți consultantul din coloana „Consultant”.</span></div>` : "";
-  const g=$("#lGo"); if(g) g.onclick=()=>{ LF.who="__none"; LF.st="nou"; renderLeads(); };
+    : (nUN ? `<div class="hint" id="lGo" style="cursor:pointer">${ic("alert",17)}<span><b>${nUN} ${nUN===1?'lead nou de sunat':'leaduri noi de sunat'} de Office</b> — după apel puneți statusul „Sunat Office”, apoi alegeți consultantul.</span></div>` : "")
+    + (nWC ? `<div class="hint" id="lGo2" style="cursor:pointer;margin-top:8px">${ic("users",17)}<span><b>${nWC} ${nWC===1?'lead sunat de Office așteaptă':'leaduri sunate de Office așteaptă'} consultant</b> — alegeți consultantul din coloana „Consultant”.</span></div>` : "");
+  const g=$("#lGo"); if(g) g.onclick=()=>{ LF.who=""; LF.st="nou"; renderLeads(); };
+  const g2=$("#lGo2"); if(g2) g2.onclick=()=>{ LF.who="__none"; LF.st="sunat_office"; renderLeads(); };
 
   // tabel
   const L = base.filter(l=> LF.st==="all" || (LF.st==="sale" ? lIsSale(l) : l.status===LF.st));
@@ -4364,7 +4372,7 @@ function renderLeads(){
       <td class="day">${lWhen(l.created_at)}</td>
       <td><div class="nm">${esc(lName(l))}</div><div class="em">${l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:""}${l.phone&&l.email?" · ":""}${esc(l.email||"")}${l.city?" · "+esc(l.city):""}</div>${(()=>{ const i=lInfo(l), t=[i.reason,i.obs].filter(Boolean).join(" — "); return t?`<div class="lobs" title="Ce a scris clientul în formular">${esc(t.length>160?t.slice(0,160)+"…":t)}</div>`:""; })()}</td>
       <td><span class="lsrc s-${esc(l.source)}">${esc(L_SRC[l.source]||l.source)}</span><div class="em">${esc([lFormLbl(l.form), l.campaign].filter(Boolean).join(" · "))}</div></td>
-      <td><select data-k="assigned_to">${lWhoOpts(l.assigned_to)}</select></td>
+      <td><select data-k="assigned_to" ${lWhoLocked(l)?`disabled title="${esc(L_NEED_OFFICE)}"`:""}>${lWhoOpts(l.assigned_to)}</select>${lWhoLocked(l)?`<div class="em">după „Sunat Office”</div>`:""}</td>
       <td><select data-k="status" class="lst-${esc(l.status)}">${lStOpts(l.status)}</select>${l.demo_at?`<div class="em">demo ${lWhen(l.demo_at)}</div>`:""}</td>
       <td>${lSaleCell(l)}</td>
       <td><div class="ldnote" title="${esc(l.note||"")}">${esc(l.note||"")}</div></td></tr>`).join("")}
@@ -4421,11 +4429,11 @@ function openLead(l){
         ${kv("Reclamă", esc(u.ad_name||""))}
       </div></div>
       <div class="sect lform"><h4>Lucru pe lead</h4>
-        <label>Consultant</label><select id="ldWho">${lWhoOpts(l.assigned_to)}</select>${(()=>{ const c=lTeam().find(x=>x.email.toLowerCase()===String(l.assigned_to||"").toLowerCase()); return c&&c.phone?`<div class="em" style="margin-top:4px">Telefon consultant: <a href="tel:${esc(String(c.phone).replace(/[^\d+]/g,""))}">${esc(c.phone)}</a></div>`:""; })()}
+        <label>Consultant</label><select id="ldWho" ${lWhoLocked(l)?"disabled":""}>${lWhoOpts(l.assigned_to)}</select><div class="em" id="ldWhoHint" style="margin-top:4px;${lWhoLocked(l)?"":"display:none"}">${esc(L_NEED_OFFICE)}</div>${(()=>{ const c=lTeam().find(x=>x.email.toLowerCase()===String(l.assigned_to||"").toLowerCase()); return c&&c.phone?`<div class="em" style="margin-top:4px">Telefon consultant: <a href="tel:${esc(String(c.phone).replace(/[^\d+]/g,""))}">${esc(c.phone)}</a></div>`:""; })()}
         <label>Status</label><select id="ldSt">${lStOpts(l.status)}</select>
         <label>Data demo</label><input type="datetime-local" id="ldDemo" value="${lDtLocal(l.demo_at)}">
         <label>Notă</label><textarea id="ldNote" rows="4" placeholder="ex. sunat, revine marți; vrea demo acasă">${esc(l.note||"")}</textarea>
-        <div class="dsub" style="margin-top:8px">${l.assigned_at?"Alocat la "+lWhen(l.assigned_at)+". ":""}${l.contacted_at?"Contactat prima dată la "+lWhen(l.contacted_at)+".":""}</div>
+        <div class="dsub" style="margin-top:8px">${l.assigned_at?"Alocat la "+lWhen(l.assigned_at)+". ":""}${l.contacted_at?"Sunat prima dată la "+lWhen(l.contacted_at)+".":""}</div>
         <div class="actions"><button class="btn" id="ldSave">Salvează</button><button class="btn ghost" id="ldCancel" type="button">Închide</button></div>
       </div>
     </div>`;
@@ -4433,6 +4441,7 @@ function openLead(l){
   const close=()=>{ scrim.remove(); dr.remove(); LDR_OPEN=false; };
   scrim.onclick=close; dr.querySelector("#closeDr").onclick=close; dr.querySelector("#ldCancel").onclick=close;
   const o=dr.querySelector("#lOrd"); if(o) o.onclick=e=>{ e.preventDefault(); close(); openDetail(s.matched_order_key); };
+  dr.querySelector("#ldSt").onchange=e=>{ const lock=e.target.value==="nou" && !dr.querySelector("#ldWho").value; dr.querySelector("#ldWho").disabled=lock; dr.querySelector("#ldWhoHint").style.display=lock?"":"none"; };
   dr.querySelector("#ldSave").onclick=async()=>{
     const dv=dr.querySelector("#ldDemo").value;
     const nv={ assigned_to: dr.querySelector("#ldWho").value || null, status: dr.querySelector("#ldSt").value,
