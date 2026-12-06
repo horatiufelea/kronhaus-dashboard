@@ -148,6 +148,9 @@
   .lhint{font-size:12px;color:var(--warn);margin-top:4px}
   .lsrc{font-size:12.5px;font-weight:600}
   .lsrc.s-facebook{color:#1877F2} .lsrc.s-instagram{color:#C13584} .lsrc.s-google{color:#B45309} .lsrc.s-site{color:var(--ok)} .lsrc.s-manual{color:var(--grey)}
+  .lobs{font-size:12px;color:var(--ink);background:var(--bg2,#f4f7f5);border-left:3px solid var(--accent,#00843D);padding:3px 8px;margin-top:5px;border-radius:4px;max-width:380px;white-space:pre-line}
+  .lobsbox{background:var(--bg2,#f4f7f5);border-left:4px solid var(--accent,#00843D);border-radius:8px;padding:10px 12px;margin:12px 0;white-space:pre-line}
+  .lobsbox b{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
   .ldnote{font-size:12px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #lSeg{flex-wrap:wrap}
   .lsalebox{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;background:var(--greybg)}
@@ -4285,6 +4288,32 @@ async function loadLeads(){
   renderLeads();
 }
 
+// datele din formularul de pe site, pe câmpuri (formularele Quform n-au etichete → după nr. formular + nr. câmp, ca în lead-intake)
+const L_FMAP = (()=>{ const DEMO={12:"sal",16:"given",17:"family",40:"email",9:"phone",21:"street",23:"house",26:"zip",28:"city",10:"obs",32:"skip"};
+  const JOIN={6:"given",7:"family",11:"street",12:"house",15:"zip",17:"city",20:"phone",24:"email"};
+  return { 15:DEMO, 12:DEMO, 13:JOIN, 5:JOIN,
+    16:{4:"given",40:"family",37:"phone",39:"email",34:"city",23:"zip",31:"reason",30:"obs"},
+    4:{3:"name",4:"phone",6:"email",34:"city",23:"zip",31:"reason",30:"obs"} }; })();
+const L_SAL = { "hölgy":"Doamna", "holgy":"Doamna", "úr":"Domnul", "ur":"Domnul", "mrs":"Doamna", "ms":"Doamna", "mr":"Domnul" };
+function lInfo(l){
+  const r=l.raw||{}, ids=r.ids&&typeof r.ids==="object"?r.ids:null, map=L_FMAP[String(r.form_id||"")];
+  const o={ other:[] };
+  if(ids && map){
+    const lab={}; Object.entries(r.fields||{}).forEach(([k,v])=>{ lab[String(v)]=k.replace(/\*$/,"").trim(); });
+    Object.entries(ids).forEach(([id,v])=>{ v=String(v||"").trim(); if(!v) return; const k=map[id];
+      if(k==="skip" || /adatv[eé]delmi|elolvastam|privacy|hozzájárul/i.test(v)) return;
+      if(k) o[k]=v; else o.other.push([lab[v]||("câmp "+id), v]); });
+  } else if(l.message){            // Meta / alte surse: rândurile din mesaj, fără cele generate de noi
+    const lines=String(l.message).split(String.fromCharCode(10)).filter(x=>x && !/^(Formular Meta|Adresă|Motiv|Disponibil):/.test(x));
+    const dis=String(l.message).split(String.fromCharCode(10)).find(x=>/^Disponibil:/.test(x)); if(dis) o.obs=dis.replace(/^Disponibil:\s*/,"");
+    const mot=String(l.message).split(String.fromCharCode(10)).find(x=>/^Motiv:/.test(x)); if(mot) o.reason=mot.replace(/^Motiv:\s*/,"");
+    if(lines.length) o.obs=[o.obs, ...lines].filter(Boolean).join(String.fromCharCode(10));
+  }
+  if(o.sal) o.salRo = L_SAL[o.sal.toLowerCase()] || o.sal;
+  o.addr=[[o.street,o.house].filter(Boolean).join(" "), [o.zip, o.city||l.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  o.structured = !!(ids && map);
+  return o;
+}
 function lSaleCell(l){
   const s=l._sale;
   if(lIsSale(l)) return `<span class="lsale yes" title="${esc(L_SALE_TIP)}">${ic("lock",12)} Vândut</span><div class="em"><a href="#" data-ord="${esc(s.matched_order_key)}">comanda ${esc(s.matched_order_key)}</a>${s.matched_order_day?" · "+fdt(s.matched_order_day):""}</div>`;
@@ -4333,7 +4362,7 @@ function renderLeads(){
       <th>Primit</th><th>Client</th><th>Sursă</th><th>Consultant</th><th>Status</th><th title="${esc(L_SALE_TIP)}">${ic("lock",12)} Vânzare</th><th>Notă</th></tr></thead><tbody>
     ${L.map(l=>`<tr data-id="${esc(l.id)}" class="${l.status==='nou'?'lnew':''}">
       <td class="day">${lWhen(l.created_at)}</td>
-      <td><div class="nm">${esc(lName(l))}</div><div class="em">${l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:""}${l.phone&&l.email?" · ":""}${esc(l.email||"")}${l.city?" · "+esc(l.city):""}</div></td>
+      <td><div class="nm">${esc(lName(l))}</div><div class="em">${l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:""}${l.phone&&l.email?" · ":""}${esc(l.email||"")}${l.city?" · "+esc(l.city):""}</div>${(()=>{ const i=lInfo(l), t=[i.reason,i.obs].filter(Boolean).join(" — "); return t?`<div class="lobs" title="Ce a scris clientul în formular">${esc(t.length>160?t.slice(0,160)+"…":t)}</div>`:""; })()}</td>
       <td><span class="lsrc s-${esc(l.source)}">${esc(L_SRC[l.source]||l.source)}</span><div class="em">${esc([lFormLbl(l.form), l.campaign].filter(Boolean).join(" · "))}</div></td>
       <td><select data-k="assigned_to">${lWhoOpts(l.assigned_to)}</select></td>
       <td><select data-k="status" class="lst-${esc(l.status)}">${lStOpts(l.status)}</select>${l.demo_at?`<div class="em">demo ${lWhen(l.demo_at)}</div>`:""}</td>
@@ -4361,7 +4390,7 @@ async function saveLead(id, patch){
 
 function openLead(l){
   if(!l) return;
-  const s=l._sale, u=l.utm||{}, err=l.raw && l.raw.error;
+  const s=l._sale, u=l.utm||{}, err=l.raw && l.raw.error, I=lInfo(l);
   const scrim=document.createElement("div"); scrim.className="scrim";
   const dr=document.createElement("div"); dr.className="drawer";
   const kv = (k,v) => v ? `<div class="k">${k}</div><div>${v}</div>` : "";
@@ -4375,12 +4404,18 @@ function openLead(l){
         ${l._hint.length?`<div class="lhint">Atenție: comanda ${l._hint.map(esc).join(", ")} e pe același nume, dar cu alt telefon. Nu se socotește vânzare — verificați dacă e aceeași persoană.</div>`:""}
       </div></div>
       ${err?`<div class="hint" style="margin-top:14px">${ic("alert",17)}<span><b>Datele acestui lead nu s-au putut citi din Facebook/Instagram.</b> Cel mai des tokenul de pagină a expirat (secretul KH_META_PAGE_TOKEN). Eroare: ${esc(err)}</span></div>`:""}
+      ${I.obs||I.reason?`<div class="lobsbox"><b>Ce a scris clientul în formular</b>${I.reason?esc("Motiv: "+I.reason)+(I.obs?String.fromCharCode(10):""):""}${esc(I.obs||"")}</div>`:""}
       <div class="sect"><h4>Client</h4><div class="kv">
+        ${kv("Adresare", esc(I.salRo||""))}
+        ${kv("Nume", esc(I.family||""))}
+        ${kv("Prenume", esc(I.given||""))}
         ${kv("Telefon", l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:"")}
         ${kv("Email", l.email?`<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`:"")}
-        ${kv("Oraș", esc(l.city||""))}
-        ${kv("Mesaj", esc(l.message||"").split(String.fromCharCode(10)).join("<br>"))}
+        ${kv("Adresă", esc(I.addr || l.city || ""))}
+        ${I.other.map(([k,v])=>kv(esc(k), esc(v))).join("")}
+        ${I.structured || I.obs ? "" : kv("Mesaj", esc(l.message||"").split(String.fromCharCode(10)).join("<br>"))}
         ${kv("Formular", esc(lFormLbl(l.form)))}
+        ${kv("Pagina", u.page?`<a href="${esc(u.page)}" target="_blank" rel="noopener">${esc(String(u.page).replace(/^https?:\/\/[^/]+/,"")||"/")}</a>`:"")}
         ${kv("Campanie", esc(l.campaign||""))}
         ${kv("UTM", esc([u.source,u.medium,u.content,u.term].filter(Boolean).join(" · ")))}
         ${kv("Reclamă", esc(u.ad_name||""))}
