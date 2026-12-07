@@ -149,7 +149,7 @@
   .lsale.yes{background:var(--okbg);border-color:#CDE7D6;color:var(--ok)}
   .lhint{font-size:12px;color:var(--warn);margin-top:4px}
   .lsrc{font-size:12.5px;font-weight:600}
-  .lsrc.s-facebook{color:#1877F2} .lsrc.s-instagram{color:#C13584} .lsrc.s-google{color:#B45309} .lsrc.s-site{color:var(--ok)} .lsrc.s-manual{color:var(--grey)}
+  .lsrc.s-facebook{color:#1877F2} .lsrc.s-instagram{color:#C13584} .lsrc.s-google{color:#B45309} .lsrc.s-youtube{color:#CC0000} .lsrc.s-site{color:var(--ok)} .lsrc.s-manual{color:var(--grey)}
   .lobs{font-size:12px;color:var(--ink);background:var(--bg2,#f4f7f5);border-left:3px solid var(--accent,#00843D);padding:3px 8px;margin-top:5px;border-radius:4px;max-width:380px;white-space:pre-line}
   .lobsbox{background:var(--bg2,#f4f7f5);border-left:4px solid var(--accent,#00843D);border-radius:8px;padding:10px 12px;margin:12px 0;white-space:pre-line}
   .lobsbox b{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
@@ -994,7 +994,7 @@
         <div class="utm-grid">
           <div><label>Link pagină</label><input type="text" id="uBase" placeholder="https://… (pagina din shop)"></div>
           <div><label>Sursă</label><select id="uSrc">
-            <option>sms</option><option selected>facebook</option><option>instagram</option><option>google</option><option>tiktok</option>
+            <option>sms</option><option selected>facebook</option><option>instagram</option><option>google</option><option>youtube</option><option>tiktok</option>
             <option>email</option><option>whatsapp</option><option>youtube</option><option>partener</option></select></div>
           <div><label>Mediu</label><select id="uMed">
             <option value="social">social (organic)</option><option value="cpc">cpc (plătit)</option><option value="email">email</option>
@@ -4250,7 +4250,7 @@ $("#cTests").addEventListener("change",e=>{ CTESTS=e.target.checked; renderContr
 // browserul să schimbe DOAR coloanele status, assigned_to, note, contacted_at, demo_at.
 // fluxul (owner 06.12): Nou → Office sună clientul → „Sunat Office” → abia apoi se dă unui consultant → Contactat / Demo…
 const L_STATUS = [["nou","Nou"],["sunat_office","Sunat Office"],["contactat","Contactat"],["demo_programat","Demo programat"],["demo_facut","Demo făcut"],["necalificat","Necalificat"]];
-const L_SRC = { site:"Site", google:"Google", facebook:"Facebook", instagram:"Instagram", manual:"Manual" };
+const L_SRC = { site:"Site", google:"Google", facebook:"Facebook", instagram:"Instagram", youtube:"YouTube", manual:"Manual" };
 // formularele de pe site (hungary.vorwerk-thermomix.com): demo, recrutare consultanți, contact
 const L_FORM = { demo:"Cerere demo", consultant:"Vrea să fie consultant", contact:"Contact" };   // newsletter-ul NU e lead (nu se mai primește)
 const lFormLbl = f => L_FORM[f] || f || "";
