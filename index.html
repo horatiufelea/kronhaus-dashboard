@@ -150,7 +150,6 @@
   .lhint{font-size:12px;color:var(--warn);margin-top:4px}
   .lsrc{font-size:12.5px;font-weight:600}
   .lsrc.s-facebook{color:#1877F2} .lsrc.s-instagram{color:#C13584} .lsrc.s-google{color:#B45309} .lsrc.s-google_ads{color:#1A73E8} .lsrc.s-youtube{color:#CC0000} .lsrc.s-site{color:var(--ok)} .lsrc.s-manual{color:var(--grey)}
-  .lorig{padding:10px 12px;border-radius:10px;background:#F3F4F6;margin:2px 0 10px} .lorig.paid{background:#E8F0FE;color:#174EA6} .lorig.org{background:#E8F5EC;color:#00653E}
   .lobs{font-size:12px;color:var(--ink);background:var(--bg2,#f4f7f5);border-left:3px solid var(--accent,#00843D);padding:3px 8px;margin-top:5px;border-radius:4px;max-width:380px;white-space:pre-line}
   .lobsbox{background:var(--bg2,#f4f7f5);border-left:4px solid var(--accent,#00843D);border-radius:8px;padding:10px 12px;margin:12px 0;white-space:pre-line}
   .lobsbox b{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
@@ -4260,19 +4259,15 @@ let AD_CAMPS = {};
 const lIsMeta = l => String(l.external_id||"").startsWith("meta-");
 const lShowSrc = l => (lIsMeta(l) || l.source==="manual") ? l.source : "site";
 const L_PAID_MED = /^(cpc|ppc|paid|paid_?social|paid-social|lead_?ad|display|video|ads?|banner)$/;
-function lOrigin(l){
+function lOrigin(l){ // discret, la cererea owner-ului (07.12): doar „Org” / „Ads …”, fără culori
   const u=l.utm||{}, m=String(u.medium||"").toLowerCase().trim();
-  if(lIsMeta(l)) return { paid:true, txt:"Din reclamă "+(l.source==="instagram"?"Instagram":"Facebook")+" (formular Meta)" };
-  if(l.source==="manual") return { paid:null, txt:"Adăugat de mână" };
-  if(l.source==="google_ads") return { paid:true, txt:"Din reclamă Google Ads" };
-  if(l.source==="google") return { paid:false, txt:"Organic — din căutarea Google, fără reclamă" };
+  if(lIsMeta(l)) return "Ads "+(l.source==="instagram"?"Instagram":"Facebook");
+  if(l.source==="manual") return "Manual";
+  if(l.source==="google_ads") return "Ads Google";
+  if(l.source==="google") return "Org";
   const net={facebook:"Facebook",instagram:"Instagram",youtube:"YouTube"}[l.source];
-  if(net){
-    if(L_PAID_MED.test(m)) return { paid:true, txt:"Din reclamă "+net };
-    if(m==="organic"||m==="social") return { paid:false, txt:"Organic — de pe "+net+", fără reclamă" };
-    return { paid:null, txt:"Venit de pe "+net+" (nu se știe sigur dacă din reclamă)" };
-  }
-  return { paid:false, txt:"Organic / direct — fără semn de reclamă", note:"Dacă a venit dintr-o reclamă, dar a ajuns la formular după ce a navigat pe site, nu se vede (până se pune pe site fragmentul „KronHaus sursa”)." };
+  if(net) return L_PAID_MED.test(m) ? "Ads "+net : (m==="organic"||m==="social") ? "Org" : net;
+  return "Org";
 }
 const lCampLbl = c => { c=String(c||"").trim(); if(!c) return ""; return AD_CAMPS[c] || (/^\d+$/.test(c) ? "Campanie #"+c : c); };
 // formularele de pe site (hungary.vorwerk-thermomix.com): demo, recrutare consultanți, contact
@@ -4463,9 +4458,8 @@ function openLead(l){
         <div class="dsub" style="margin-top:8px">${l.assigned_at?"Alocat la "+lWhen(l.assigned_at)+". ":""}${l.contacted_at?"Sunat prima dată la "+lWhen(l.contacted_at)+".":""}</div>
         <div class="actions"><button class="btn" id="ldSave">Salvează</button><button class="btn ghost" id="ldCancel" type="button">Închide</button></div>
       </div>
-      <div class="sect"><h4>De unde a venit</h4>
-        ${(()=>{ const o=lOrigin(l); return `<div class="lorig ${o.paid?"paid":o.paid===false?"org":""}"><b>${esc(o.txt)}</b>${o.note?`<div class="em" style="margin-top:4px">${esc(o.note)}</div>`:""}</div>`; })()}
-        <div class="kv">
+      <div class="sect"><div class="kv">
+          ${kv("Origine", esc(lOrigin(l)))}
           ${kv("Campanie", esc(lCampLbl(l.campaign)) + (IS_ADMIN && /^\d+$/.test(String(l.campaign||"").trim()) ? `<div class="em" style="margin-top:6px">Nr. campanie ${esc(l.campaign)} — nume:</div><div style="display:flex;gap:6px;margin-top:4px"><input type="text" id="ldCampName" value="${esc(AD_CAMPS[String(l.campaign).trim()]||"")}" placeholder="ex. TM7 Demo Budapesta" style="flex:1"><button class="btn ghost sm" id="ldCampSave">Salvează</button></div>` : ""))}
           ${kv("Cuvânt căutat", esc(u.term||""))}
           ${kv("Reclamă", esc(u.ad_name||u.content||""))}
