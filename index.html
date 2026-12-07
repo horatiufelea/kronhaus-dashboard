@@ -150,6 +150,7 @@
   .lhint{font-size:12px;color:var(--warn);margin-top:4px}
   .lsrc{font-size:12.5px;font-weight:600}
   .lsrc.s-facebook{color:#1877F2} .lsrc.s-instagram{color:#C13584} .lsrc.s-google{color:#B45309} .lsrc.s-google_ads{color:#1A73E8} .lsrc.s-youtube{color:#CC0000} .lsrc.s-site{color:var(--ok)} .lsrc.s-manual{color:var(--grey)}
+  .lorig{padding:10px 12px;border-radius:10px;background:#F3F4F6;margin:2px 0 10px} .lorig.paid{background:#E8F0FE;color:#174EA6} .lorig.org{background:#E8F5EC;color:#00653E}
   .lobs{font-size:12px;color:var(--ink);background:var(--bg2,#f4f7f5);border-left:3px solid var(--accent,#00843D);padding:3px 8px;margin-top:5px;border-radius:4px;max-width:380px;white-space:pre-line}
   .lobsbox{background:var(--bg2,#f4f7f5);border-left:4px solid var(--accent,#00843D);border-radius:8px;padding:10px 12px;margin:12px 0;white-space:pre-line}
   .lobsbox b{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
@@ -4255,6 +4256,24 @@ const L_STATUS = [["nou","Nou"],["sunat_office","Sunat Office"],["contactat","Co
 const L_SRC = { site:"Site", google_ads:"Google Ads", google:"Google (căutare)", facebook:"Facebook", instagram:"Instagram", youtube:"YouTube", manual:"Manual" };
 // numele campaniilor: Google Ads trimite doar nr. campaniei (utm_campaign={campaignid}); numele le dă adminul (tabelul ad_campaigns)
 let AD_CAMPS = {};
+// lista arată „Site” la toate formularele de pe site; reclamă/organic + campania se văd la final, în fereastra leadului (owner 07.12)
+const lIsMeta = l => String(l.external_id||"").startsWith("meta-");
+const lShowSrc = l => (lIsMeta(l) || l.source==="manual") ? l.source : "site";
+const L_PAID_MED = /^(cpc|ppc|paid|paid_?social|paid-social|lead_?ad|display|video|ads?|banner)$/;
+function lOrigin(l){
+  const u=l.utm||{}, m=String(u.medium||"").toLowerCase().trim();
+  if(lIsMeta(l)) return { paid:true, txt:"Din reclamă "+(l.source==="instagram"?"Instagram":"Facebook")+" (formular Meta)" };
+  if(l.source==="manual") return { paid:null, txt:"Adăugat de mână" };
+  if(l.source==="google_ads") return { paid:true, txt:"Din reclamă Google Ads" };
+  if(l.source==="google") return { paid:false, txt:"Organic — din căutarea Google, fără reclamă" };
+  const net={facebook:"Facebook",instagram:"Instagram",youtube:"YouTube"}[l.source];
+  if(net){
+    if(L_PAID_MED.test(m)) return { paid:true, txt:"Din reclamă "+net };
+    if(m==="organic"||m==="social") return { paid:false, txt:"Organic — de pe "+net+", fără reclamă" };
+    return { paid:null, txt:"Venit de pe "+net+" (nu se știe sigur dacă din reclamă)" };
+  }
+  return { paid:false, txt:"Organic / direct — fără semn de reclamă", note:"Dacă a venit dintr-o reclamă, dar a ajuns la formular după ce a navigat pe site, nu se vede (până se pune pe site fragmentul „KronHaus sursa”)." };
+}
 const lCampLbl = c => { c=String(c||"").trim(); if(!c) return ""; return AD_CAMPS[c] || (/^\d+$/.test(c) ? "Campanie #"+c : c); };
 // formularele de pe site (hungary.vorwerk-thermomix.com): demo, recrutare consultanți, contact
 const L_FORM = { demo:"Cerere demo", consultant:"Vrea să fie consultant", contact:"Contact" };   // newsletter-ul NU e lead (nu se mai primește)
@@ -4383,7 +4402,7 @@ function renderLeads(){
     ${L.map(l=>`<tr data-id="${esc(l.id)}" class="${l.status==='nou'?'lnew':''}">
       <td class="day">${lWhen(l.created_at)}</td>
       <td><div class="nm">${esc(lName(l))}</div><div class="em">${l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:""}${l.phone&&l.email?" · ":""}${esc(l.email||"")}${l.city?" · "+esc(l.city):""}</div>${(()=>{ const i=lInfo(l), t=[i.reason,i.obs].filter(Boolean).join(" — "); return t?`<div class="lobs" title="Ce a scris clientul în formular">${esc(t.length>160?t.slice(0,160)+"…":t)}</div>`:""; })()}</td>
-      <td><span class="lsrc s-${esc(l.source)}">${esc(L_SRC[l.source]||l.source)}</span><div class="em">${esc([lFormLbl(l.form), lCampLbl(l.campaign)].filter(Boolean).join(" · "))}</div></td>
+      <td><span class="lsrc s-${esc(lShowSrc(l))}">${esc(L_SRC[lShowSrc(l)]||lShowSrc(l))}</span><div class="em">${esc(lFormLbl(l.form))}</div></td>
       <td><select data-k="assigned_to" ${lWhoLocked(l)?`disabled title="${esc(L_NEED_OFFICE)}"`:""}>${lWhoOpts(l.assigned_to)}</select>${lWhoLocked(l)?`<div class="em">după „Sunat Office”</div>`:""}</td>
       <td><select data-k="status" class="lst-${esc(l.status)}">${lStOpts(l.status)}</select>${l.demo_at?`<div class="em">demo ${lWhen(l.demo_at)}</div>`:""}</td>
       <td>${lSaleCell(l)}</td>
@@ -4415,7 +4434,7 @@ function openLead(l){
   const dr=document.createElement("div"); dr.className="drawer";
   const kv = (k,v) => v ? `<div class="k">${k}</div><div>${v}</div>` : "";
   dr.innerHTML=`
-    <header><div><p class="dtitle">${esc(lName(l))}</p><p class="dsub"><span class="lsrc s-${esc(l.source)}">${esc(L_SRC[l.source]||l.source)}</span> · primit ${lWhen(l.created_at)}</p></div><button class="x" id="closeDr">×</button></header>
+    <header><div><p class="dtitle">${esc(lName(l))}</p><p class="dsub"><span class="lsrc s-${esc(lShowSrc(l))}">${esc(L_SRC[lShowSrc(l)]||lShowSrc(l))}</span> · primit ${lWhen(l.created_at)}</p></div><button class="x" id="closeDr">×</button></header>
     <div class="body">
       <div class="lsalebox ${lIsSale(l)?'yes':''}">${ic("lock",18)}<div>
         <b>Vânzare: ${lIsSale(l)?"DA — a cumpărat":"încă nu"}</b>
@@ -4435,10 +4454,6 @@ function openLead(l){
         ${I.other.map(([k,v])=>kv(esc(k), esc(v))).join("")}
         ${I.structured || I.obs ? "" : kv("Mesaj", esc(l.message||"").split(String.fromCharCode(10)).join("<br>"))}
         ${kv("Formular", esc(lFormLbl(l.form)))}
-        ${kv("Pagina", u.page?`<a href="${esc(u.page)}" target="_blank" rel="noopener">${esc(String(u.page).replace(/^https?:\/\/[^/]+/,"")||"/")}</a>`:"")}
-        ${kv("Campanie", esc(lCampLbl(l.campaign)) + (IS_ADMIN && /^\d+$/.test(String(l.campaign||"").trim()) ? `<div class="em" style="margin-top:6px">Nr. campanie ${esc(l.campaign)} — nume:</div><div style="display:flex;gap:6px;margin-top:4px"><input type="text" id="ldCampName" value="${esc(AD_CAMPS[String(l.campaign).trim()]||"")}" placeholder="ex. TM7 Demo Budapesta" style="flex:1"><button class="btn ghost sm" id="ldCampSave">Salvează</button></div>` : ""))}
-        ${kv("UTM", esc([u.source,u.medium,u.content,u.term].filter(Boolean).join(" · ")))}
-        ${kv("Reclamă", esc(u.ad_name||""))}
       </div></div>
       <div class="sect lform"><h4>Lucru pe lead</h4>
         <label>Consultant</label><select id="ldWho" ${lWhoLocked(l)?"disabled":""}>${lWhoOpts(l.assigned_to)}</select><div class="em" id="ldWhoHint" style="margin-top:4px;${lWhoLocked(l)?"":"display:none"}">${esc(L_NEED_OFFICE)}</div>${(()=>{ const c=lTeam().find(x=>x.email.toLowerCase()===String(l.assigned_to||"").toLowerCase()); return c&&c.phone?`<div class="em" style="margin-top:4px">Telefon consultant: <a href="tel:${esc(String(c.phone).replace(/[^\d+]/g,""))}">${esc(c.phone)}</a></div>`:""; })()}
@@ -4448,6 +4463,15 @@ function openLead(l){
         <div class="dsub" style="margin-top:8px">${l.assigned_at?"Alocat la "+lWhen(l.assigned_at)+". ":""}${l.contacted_at?"Sunat prima dată la "+lWhen(l.contacted_at)+".":""}</div>
         <div class="actions"><button class="btn" id="ldSave">Salvează</button><button class="btn ghost" id="ldCancel" type="button">Închide</button></div>
       </div>
+      <div class="sect"><h4>De unde a venit</h4>
+        ${(()=>{ const o=lOrigin(l); return `<div class="lorig ${o.paid?"paid":o.paid===false?"org":""}"><b>${esc(o.txt)}</b>${o.note?`<div class="em" style="margin-top:4px">${esc(o.note)}</div>`:""}</div>`; })()}
+        <div class="kv">
+          ${kv("Campanie", esc(lCampLbl(l.campaign)) + (IS_ADMIN && /^\d+$/.test(String(l.campaign||"").trim()) ? `<div class="em" style="margin-top:6px">Nr. campanie ${esc(l.campaign)} — nume:</div><div style="display:flex;gap:6px;margin-top:4px"><input type="text" id="ldCampName" value="${esc(AD_CAMPS[String(l.campaign).trim()]||"")}" placeholder="ex. TM7 Demo Budapesta" style="flex:1"><button class="btn ghost sm" id="ldCampSave">Salvează</button></div>` : ""))}
+          ${kv("Cuvânt căutat", esc(u.term||""))}
+          ${kv("Reclamă", esc(u.ad_name||u.content||""))}
+          ${kv("Pagina", u.page?`<a href="${esc(u.page)}" target="_blank" rel="noopener">${esc(String(u.page).replace(/^https?:\/\/[^/]+/,"")||"/")}</a>`:"")}
+          ${kv("Etichete", esc([u.source,u.medium].filter(Boolean).join(" · ")) + (u.gclid?" · gclid":"") + (u.fbclid?" · fbclid":""))}
+        </div></div>
     </div>`;
   document.body.append(scrim,dr); LDR_OPEN=true;
   const close=()=>{ scrim.remove(); dr.remove(); LDR_OPEN=false; };
