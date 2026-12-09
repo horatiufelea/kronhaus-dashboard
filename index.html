@@ -4252,12 +4252,14 @@ $("#cTests").addEventListener("change",e=>{ CTESTS=e.target.checked; renderContr
 // fluxul (owner 06.12): Nou → Office sună clientul → „Sunat Office” → abia apoi se dă unui consultant → Contactat / Demo…
 const L_STATUS = [["nou","Nou"],["sunat_office","Sunat Office"],["contactat","Contactat"],["demo_programat","Demo programat"],["demo_facut","Demo făcut"],["necalificat","Necalificat"]];
 // google = căutare Google gratuită; google_ads = reclamă plătită (gclid sau utm din „Final URL suffix”) — owner 07.12
-const L_SRC = { site:"Site", google_ads:"Google Ads", google:"Google (căutare)", facebook:"Facebook", instagram:"Instagram", youtube:"YouTube", manual:"Manual" };
+const L_SRC = { site:"Organic", google_ads:"Google Ads", google:"Google (căutare)", facebook:"Facebook", instagram:"Instagram", youtube:"YouTube", manual:"Manual" };
 // numele campaniilor: Google Ads trimite doar nr. campaniei (utm_campaign={campaignid}); numele le dă adminul (tabelul ad_campaigns)
 let AD_CAMPS = {};
 // lista arată „Site” la toate formularele de pe site; reclamă/organic + campania se văd la final, în fereastra leadului (owner 07.12)
 const lIsMeta = l => String(l.external_id||"").startsWith("meta-");
-const lShowSrc = l => (lIsMeta(l) || l.source==="manual") ? l.source : "site";
+// owner 09.12: sursa din UTM — fără UTM = Organic; UTM Google Ads (gclid / Final URL suffix) = Google Ads; FB/IG/YT cu UTM = platforma
+const lShowSrc = l => (!l.source || l.source==="google") ? "site" : l.source;
+const L_SRC_OPTS = ["site","google_ads","facebook","instagram","youtube","manual"];
 const L_PAID_MED = /^(cpc|ppc|paid|paid_?social|paid-social|lead_?ad|display|video|ads?|banner)$/;
 function lOrigin(l){ // discret, la cererea owner-ului (07.12): doar „Org” / „Ads …”, fără culori
   const u=l.utm||{}, m=String(u.medium||"").toLowerCase().trim();
@@ -4353,7 +4355,7 @@ function renderLeads(){
   $("#lSync").innerHTML = ic("inbox",13)+" Leadurile de pe site intră singure; cele din formularele Facebook/Instagram se aduc cu „Import din Meta” · încărcate la "+(LEADS_AT?LEADS_AT.toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"—")+" · coloana „Vânzare” "+ic("lock",12)+" se completează singură din comenzi";
 
   // filtre
-  $("#lSrc").innerHTML = '<option value="">Toate sursele</option>'+Object.keys(L_SRC).map(k=>`<option value="${k}" ${LF.src===k?"selected":""}>${L_SRC[k]} (${LEADS.filter(l=>l.source===k).length})</option>`).join("");
+  $("#lSrc").innerHTML = '<option value="">Toate sursele</option>'+L_SRC_OPTS.map(k=>`<option value="${k}" ${LF.src===k?"selected":""}>${L_SRC[k]} (${LEADS.filter(l=>lShowSrc(l)===k).length})</option>`).join("");
   $("#lSrc").classList.toggle("fon", !!LF.src);
   $("#lWho").innerHTML = '<option value="">Toți consultanții</option>'+`<option value="__none" ${LF.who==="__none"?"selected":""}>Nealocate (${LEADS.filter(l=>!l.assigned_to).length})</option>`
     + lTeam().map(r=>{ const e=r.email.toLowerCase(); const n=LEADS.filter(l=>String(l.assigned_to||"").toLowerCase()===e).length; return `<option value="${esc(e)}" ${LF.who===e?"selected":""}>${esc(r.first_name)}${n?" ("+n+")":""}</option>`; }).join("");
@@ -4366,7 +4368,7 @@ function renderLeads(){
     + camps.map(c=>`<option value="${esc(c)}" ${LF.camp===c?"selected":""}>${esc(lCampLbl(c))} (${LEADS.filter(l=>String(l.campaign||"").trim()===c).length})</option>`).join("");
   $("#lCamp").classList.toggle("fon", !!LF.camp);
   const q=LF.q.trim().toLowerCase(), qd=q.replace(/\D/g,"");
-  const base = LEADS.filter(l=>(!LF.src || l.source===LF.src) && (!LF.form || l.form===LF.form)
+  const base = LEADS.filter(l=>(!LF.src || lShowSrc(l)===LF.src) && (!LF.form || l.form===LF.form)
     && (!LF.camp || (LF.camp==="__none" ? !String(l.campaign||"").trim() : String(l.campaign||"").trim()===LF.camp))
     && (!LF.who || (LF.who==="__none" ? !l.assigned_to : String(l.assigned_to||"").toLowerCase()===LF.who))
     && (!q || [l.name,l.email,l.city,l.campaign,lCampLbl(l.campaign),l.note,l.message].join(" ").toLowerCase().includes(q) || (qd.length>=4 && String(l.phone||"").replace(/\D/g,"").includes(qd))));
