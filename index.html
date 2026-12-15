@@ -4323,14 +4323,15 @@ function renderMetaAds(box){
   const from30=new Date(Date.now()-30*864e5).toISOString().slice(0,10), mStart=todayISO().slice(0,7)+"-01";
   const inP = d => !d ? false : MPERIOD==="30" ? d>=from30 : MPERIOD==="month" ? d>=mStart : true;
   const ALL=(AD_SPEND||[]).filter(x=>x.platform==="meta"), S=ALL.filter(x=>inP(x.day));
+  // dacă reclamele n-au putut fi legate de o campanie, rămân sub „(campanie necunoscută)”
   const leads=(STAT_LEADS||[]).filter(l=>(l.source==="facebook"||l.source==="instagram") && inP(String(l.created_at||"").slice(0,10)));
   const isSold = l => !!(l._sale&&l._sale.is_sale);
-  const btn = `<button class="btn ghost sm" id="metaImp">${ic("file",14)} Încarcă raport Meta (CSV / Excel)</button><input type="file" id="metaFile" accept=".csv,.xlsx,.xls,.tsv,.txt" class="hidden">`;
+  const btn = `<button class="btn ghost sm" id="metaImp">${ic("file",14)} Încarcă raport Meta (CSV / Excel)</button><input type="file" id="metaFile" accept=".csv,.xlsx,.xls,.tsv,.txt" multiple class="hidden">`;
   const howTo = `<ol class="cnote" style="margin:6px 0 0 18px;padding:0">
       <li>Ads Manager → contul <b>Thermomix_HUN</b> → tabul <b>Ads</b> (reclame), perioada dorită (ex. „Last 30 days”).</li>
-      <li><b>Breakdown → By time → Day</b> (obligatoriu: cheltuiala pe zile).</li>
-      <li>Butonul de export (săgeata în jos) → <b>Export table data</b> → .csv sau .xlsx → Export.</li>
-      <li>Aici: <b>Încarcă raport Meta</b> și alegeți fișierul. Se poate reîncărca oricând — zilele din fișier se înlocuiesc, nu se dublează.</li></ol>`;
+      <li>Recomandat: <b>Breakdown → By time → Day</b> (cheltuiala pe zile, pentru filtrele „30 zile / Luna aceasta”).</li>
+      <li>Butonul de export (săgeata în jos) → <b>Export table data</b> → .csv. Faceți la fel și din tabul <b>Ad sets</b> și <b>Campaigns</b>, dacă vreți toate nivelurile.</li>
+      <li>Aici: <b>Încarcă raport Meta</b> și selectați fișierele (unul sau toate trei deodată). Se poate reîncărca oricând — perioada din fișier se înlocuiește, nu se dublează.</li></ol>`;
   if(!ALL.length){
     box.innerHTML = `<div class="hint">${ic("info",17)}<span><b>Cheltuielile Meta încă nu sunt aduse.</b> ${leads.length?`Până atunci: <b>${leads.length}</b> ${leads.length===1?"lead venit":"leaduri venite"} din Facebook/Instagram în perioada aleasă.`:""}</span></div>
       <div style="margin-top:10px">${btn}</div>${howTo}`;
@@ -4391,9 +4392,9 @@ const dmy = d => d ? d.slice(8,10)+"."+d.slice(5,7)+"."+d.slice(0,4) : "—";
 function metaWire(box){
   const b=box.querySelector("#metaImp"), f=box.querySelector("#metaFile"); if(!b||!f) return;
   b.onclick=()=>f.click();
-  f.onchange=async()=>{ const file=f.files[0]; f.value=""; if(!file) return;
+  f.onchange=async()=>{ const files=[...f.files]; f.value=""; if(!files.length) return;
     b.disabled=true; const old=b.innerHTML; b.textContent="Se citește…";
-    try{ await metaImport(file); }catch(e){ alert("Fișierul nu s-a putut încărca:\n"+(e.message||e)); }
+    try{ await metaImport(files); }catch(e){ alert("Fișierul nu s-a putut încărca:\n"+(e.message||e)); }
     b.disabled=false; b.innerHTML=old; };
 }
 function metaNum(v){ let s=String(v??"").replace(/[\s\u00a0]/g,"").replace(/[^\d,.\-]/g,""); if(!s) return 0;
@@ -4405,41 +4406,66 @@ function metaDay(v){ const s=String(v||"").trim(); let m;
   if((m=s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/))) return m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");   // zz.ll.aaaa
   if(/^\d{5}$/.test(s)){ const d=new Date(Date.UTC(1899,11,30)+(+s)*864e5); return d.toISOString().slice(0,10); }   // dată Excel
   return ""; }
-async function metaImport(file){
-  const aoa=await lReadFile(file);
+// citește unul sau mai multe exporturi „Export table data” din Ads Manager (Campaigns / Ad sets / Ads, cu sau fără Breakdown → Day)
+async function metaImport(files){
   const nh=x=>String(x||"").trim().toLowerCase();
-  const hi=aoa.slice(0,10).findIndex(r=>r.some(x=>/^(amount spent|elköltött összeg|suma cheltuită|valoarea cheltuită)/.test(nh(x))));
-  if(hi<0) throw new Error("Nu găsesc coloana „Amount spent” (suma cheltuită). Exportați tabelul din Ads Manager (Export table data).");
-  const H=aoa[hi].map(nh);
-  const col=(...re)=>{ for(const r of re){ const i=H.findIndex(h=>r.test(h)); if(i>=0) return i; } return -1; };
-  const cDay=col(/^day$/,/^nap$/,/^zi(ua)?$/,/^date$/), cS=col(/^reporting starts/,/^jelentés kezdete/,/^începutul raport/), cE=col(/^reporting ends/,/^jelentés vége/,/^sfârșitul raport/);
-  const cCamp=col(/^campaign name/,/^kampány neve/,/^numele campaniei/,/^campaign$/), cSet=col(/^ad set name/,/^hirdetéssorozat neve/,/^numele setului/), cAd=col(/^ad name/,/^hirdetés neve/,/^numele reclamei/);
-  const cCost=col(/^amount spent/,/^elköltött összeg/,/^suma cheltuită/,/^valoarea cheltuită/), cImp=col(/^impressions/,/^megjelenések/,/^afișări/);
-  const cClk=col(/^link clicks/,/^linkkattintások/,/^clicuri pe link/,/^clicks \(all\)/,/^kattintások \(összes\)/,/^clicuri \(toate\)/);
-  const cConv=col(/^leads$/,/^on-facebook leads/,/^potenciális ügyfelek$/,/^clienți potențiali$/,/^results$/,/^eredmények$/,/^rezultate$/);
-  if(cCamp<0) throw new Error("Lipsește coloana „Campaign name”. Exportați din tabul Ads sau Campaigns.");
-  const cur=((aoa[hi][cCost]||"").match(/\(([A-Z]{3})\)/)||[])[1]||"HUF";
-  const rows={}, det={}; let skipped=0, noDay=0;
-  aoa.slice(hi+1).forEach(r=>{
-    if(!r) return; const camp=String(r[cCamp]??"").trim(); if(!camp) return;          // rândul de total n-are campanie
-    let day = cDay>=0 ? metaDay(r[cDay]) : "";
-    if(!day && cS>=0 && cE>=0 && metaDay(r[cS]) && metaDay(r[cS])===metaDay(r[cE])) day=metaDay(r[cS]);
-    if(!day){ noDay++; return; }
-    const v={ cost:metaNum(r[cCost]), impressions:Math.round(cImp>=0?metaNum(r[cImp]):0), clicks:Math.round(cClk>=0?metaNum(r[cClk]):0), conversions:cConv>=0?metaNum(r[cConv]):0 };
-    if(!v.cost && !v.impressions && !v.clicks){ skipped++; return; }
-    const acc=(M,k,base)=>{ const d=M[k]=M[k]||{...base,cost:0,impressions:0,clicks:0,conversions:0}; d.cost+=v.cost; d.impressions+=v.impressions; d.clicks+=v.clicks; d.conversions+=v.conversions; };
-    acc(rows, day+"|"+camp, {day, campaign:camp, currency:cur});
-    const set=cSet>=0?String(r[cSet]??"").trim():"", ad=cAd>=0?String(r[cAd]??"").trim():"";
-    if(set) acc(det, "s|"+day+"|"+camp+"|"+set, {kind:"adset", day, campaign:camp, key:set, label:set, extra:""});
-    if(ad) acc(det, "a|"+day+"|"+camp+"|"+set+"~"+ad, {kind:"ad", day, campaign:camp, key:set+"~"+ad, label:ad, extra:set});
+  const parsed=[];
+  for(const file of files){
+    const aoa=await lReadFile(file);
+    const hi=aoa.slice(0,10).findIndex(r=>r.some(x=>/^(amount spent|elköltött összeg|suma cheltuită|valoarea cheltuită)/.test(nh(x))));
+    if(hi<0) throw new Error(file.name+": nu găsesc coloana „Amount spent” (suma cheltuită). Folosiți Export table data din Ads Manager.");
+    const H=aoa[hi].map(nh);
+    const col=(...re)=>{ for(const r of re){ const i=H.findIndex(h=>r.test(h)); if(i>=0) return i; } return -1; };
+    const c={ day:col(/^day$/,/^nap$/,/^zi(ua)?$/,/^date$/), s:col(/^reporting starts/,/^jelentés kezdete/,/^începutul raport/), e:col(/^reporting ends/,/^jelentés vége/,/^sfârșitul raport/),
+      camp:col(/^campaign name/,/^kampány neve/,/^numele campaniei/), set:col(/^ad set name/,/^hirdetéssorozat neve/,/^numele setului/), ad:col(/^ad name/,/^hirdetés neve/,/^numele reclamei/),
+      cost:col(/^amount spent/,/^elköltött összeg/,/^suma cheltuită/,/^valoarea cheltuită/), imp:col(/^impressions/,/^megjelenések/,/^afișări/),
+      clk:col(/^link clicks/,/^linkkattintások/,/^clicuri pe link/,/^clicks \(all\)/,/^kattintások \(összes\)/,/^clicuri \(toate\)/),
+      conv:col(/^leads$/,/^on-facebook leads/,/^potenciális ügyfelek$/,/^clienți potențiali$/,/^results$/,/^eredmények$/,/^rezultate$/) };
+    if(c.camp<0 && c.set<0 && c.ad<0) throw new Error(file.name+": lipsește numele campaniei / setului / reclamei.");
+    const cur=((aoa[hi][c.cost]||"").match(/\(([A-Z]{3})\)/)||[])[1]||"HUF";
+    parsed.push({ aoa, hi, c, cur, name:file.name });
+  }
+  // nume unice din import, ca să legăm reclamele / seturile fără coloana de campanie (exportul Ads are doar „Ad name”)
+  const uniq=(k)=>{ const S=new Set(); parsed.forEach(P=>{ if(P.c[k]<0) return; P.aoa.slice(P.hi+1).forEach(r=>{ const v=String((r||[])[P.c[k]]??"").trim(); if(v) S.add(v); }); }); return S; };
+  const allCamp=uniq("camp"), allSet=uniq("set");
+  (AD_SPEND||[]).filter(x=>x.platform==="meta").forEach(x=>allCamp.add(x.campaign_name));
+  const oneCamp = allCamp.size===1 ? [...allCamp][0] : "", oneSet = allSet.size===1 ? [...allSet][0] : "";
+  const rows={}, det={}; let lump=false, from="", to="";
+  const hasCampFile=parsed.some(P=>P.c.camp>=0&&P.c.set<0&&P.c.ad<0), hasSetFile=parsed.some(P=>P.c.set>=0&&P.c.ad<0);
+  parsed.forEach(P=>{ const c=P.c, campFile=c.set<0&&c.ad<0;
+    P.aoa.slice(P.hi+1).forEach(r=>{
+      if(!r) return;
+      const camp0=c.camp>=0?String(r[c.camp]??"").trim():"", set0=c.set>=0?String(r[c.set]??"").trim():"", ad=c.ad>=0?String(r[c.ad]??"").trim():"";
+      if(!camp0 && !set0 && !ad) return;                       // rândul de total
+      const ds=c.s>=0?metaDay(r[c.s]):"", de=c.e>=0?metaDay(r[c.e]):"";
+      let day = c.day>=0 ? metaDay(r[c.day]) : "";
+      if(!day && ds && ds===de) day=ds;
+      if(!day && de){ day=de; lump=true; }                       // fără zile: suma toată pe ultima zi a perioadei
+      if(!day) return;
+      const lo=ds&&ds<day?ds:day, hi2=de&&de>day?de:day; if(!from||lo<from) from=lo; if(!to||hi2>to) to=hi2;
+      const v={ cost:metaNum(r[c.cost]), impressions:Math.round(c.imp>=0?metaNum(r[c.imp]):0), clicks:Math.round(c.clk>=0?metaNum(r[c.clk]):0), conversions:c.conv>=0?metaNum(r[c.conv]):0 };
+      if(!v.cost && !v.impressions && !v.clicks) return;
+      const camp=camp0||oneCamp, set=set0||(ad?oneSet:"");
+      const acc=(M,k,base)=>{ const d=M[k]=M[k]||{...base,cost:0,impressions:0,clicks:0,conversions:0}; d.cost+=v.cost; d.impressions+=v.impressions; d.clicks+=v.clicks; d.conversions+=v.conversions; };
+      // fiecare nivel vine din fișierul lui (nu adunăm de două ori dacă se încarcă toate 3 exporturile)
+      if(camp0 && (campFile || !hasCampFile)) acc(rows, day+"|"+camp, {day, campaign:camp, currency:P.cur});
+      if(set0 && !ad) acc(det, "s|"+day+"|"+camp+"|"+set, {kind:"adset", day, campaign:camp||"(campanie necunoscută)", key:set, label:set, extra:""});
+      if(set0 && ad && !hasSetFile) acc(det, "s|"+day+"|"+camp+"|"+set, {kind:"adset", day, campaign:camp, key:set, label:set, extra:""});
+      if(ad) acc(det, "a|"+day+"|"+camp+"|"+set+"~"+ad, {kind:"ad", day, campaign:camp||"(campanie necunoscută)", key:set+"~"+ad, label:ad, extra:set});
+    });
   });
-  const R=Object.values(rows), D=Object.values(det);
-  if(!R.length) throw new Error(noDay ? "Fișierul nu e împărțit pe zile. În Ads Manager: Breakdown → By time → Day, apoi exportați din nou." : "Nu am găsit rânduri cu cheltuială în fișier.");
-  if(noDay) throw new Error("Unele rânduri nu au zi ("+noDay+"). În Ads Manager: Breakdown → By time → Day, apoi exportați din nou.");
-  const days=R.map(x=>x.day).sort(), from=days[0], to=days[days.length-1];
-  const tot=R.reduce((s,x)=>s+x.cost,0), nC=new Set(R.map(x=>x.campaign)).size;
-  if(!confirm(`Raport Meta: ${dmy(from)} – ${dmy(to)}\n${nC} ${nC===1?"campanie":"campanii"}, ${D.filter(x=>x.kind==="ad").length?new Set(D.filter(x=>x.kind==="ad").map(x=>x.key)).size+" reclame, ":""}total ${ft(Math.round(tot))} (${cur}).\n\nZilele din această perioadă se înlocuiesc cu cifrele din fișier. Continuați?`)) return;
-  const { data, error } = await sb.rpc("import_meta_spend", { p_from:from, p_to:to, p_rows:R, p_detail:D });
+  // dacă s-a încărcat doar un export de seturi / reclame, totalul pe campanie se face din el
+  let R=Object.values(rows); const D=Object.values(det);
+  if(!R.length){ const base=D.some(x=>x.kind==="adset")?"adset":"ad"; const M={};
+    D.filter(x=>x.kind===base).forEach(x=>{ const k=x.day+"|"+x.campaign, d=M[k]=M[k]||{day:x.day,campaign:x.campaign,currency:parsed[0].cur,cost:0,impressions:0,clicks:0,conversions:0};
+      d.cost+=x.cost; d.impressions+=x.impressions; d.clicks+=x.clicks; d.conversions+=x.conversions; }); R=Object.values(M); }
+  if(!R.length) throw new Error("Nu am găsit rânduri cu cheltuială în fișier.");
+  const tot=R.reduce((s,x)=>s+x.cost,0), nC=new Set(R.map(x=>x.campaign)).size, nAd=new Set(D.filter(x=>x.kind==="ad").map(x=>x.key)).size, nSet=new Set(D.filter(x=>x.kind==="adset").map(x=>x.key)).size;
+  if(!confirm(`Raport Meta: ${dmy(from)} – ${dmy(to)}\n${nC} ${nC===1?"campanie":"campanii"}${nSet?", "+nSet+(nSet===1?" set":" seturi"):""}${nAd?", "+nAd+(nAd===1?" reclamă":" reclame"):""} · total ${ft(Math.round(tot))} (${parsed[0].cur}).`
+    + (lump?`\n\nAtenție: fișierul nu e împărțit pe zile — toată suma se pune pe ${dmy(to)}. Pentru filtrele „30 zile / Luna aceasta” exacte, exportați cu Breakdown → By time → Day.`:"")
+    + `\n\nCifrele Meta din această perioadă se înlocuiesc cu cele din fișier. Continuați?`)) return;
+  const kinds=[...new Set(D.map(x=>x.kind))];
+  const { data, error } = await sb.rpc("import_meta_spend", { p_from:from, p_to:to, p_rows:R, p_detail:D, p_kinds:kinds });
   if(error) throw new Error(error.message);
   toast(`Meta încărcat ✓ — ${data.rows} rânduri pe campanii, ${data.detail} pe seturi/reclame`);
   await loadMarketing(true);
