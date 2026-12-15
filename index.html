@@ -4258,6 +4258,8 @@ let AD_CAMPS = {};
 // lista arată „Site” la toate formularele de pe site; reclamă/organic + campania se văd la final, în fereastra leadului (owner 07.12)
 const lIsMeta = l => String(l.external_id||"").startsWith("meta-");
 // owner 09.12: sursa din UTM — fără UTM = Organic; UTM Google Ads (gclid / Final URL suffix) = Google Ads; FB/IG/YT cu UTM = platforma
+// owner 15.12: Organic / Google Ads NU se arată în listă și în antet — doar „Origine” la final; rămân doar importurile Meta și cele manuale
+const lListSrc = l => (lIsMeta(l) || l.source==="manual") ? `<span class="lsrc s-${esc(l.source)}">${esc(L_SRC[l.source]||l.source)}</span>` : "";
 const lShowSrc = l => (!l.source || l.source==="google") ? "site" : l.source;
 const L_SRC_OPTS = ["site","google_ads","facebook","instagram","youtube","manual"];
 const L_PAID_MED = /^(cpc|ppc|paid|paid_?social|paid-social|lead_?ad|display|video|ads?|banner)$/;
@@ -4395,11 +4397,11 @@ function renderLeads(){
   // tabel
   const L = base.filter(l=> LF.st==="all" || (LF.st==="sale" ? lIsSale(l) : l.status===LF.st));
   $("#lWrap").innerHTML = L.length ? `<div class="tscroll"><table class="ctable ltbl"><thead><tr>
-      <th>Primit</th><th>Client</th><th>Sursă</th><th>Consultant</th><th>Status</th><th title="${esc(L_SALE_TIP)}">${ic("lock",12)} Vânzare</th><th>Notă</th></tr></thead><tbody>
+      <th>Primit</th><th>Client</th><th>Formular</th><th>Consultant</th><th>Status</th><th title="${esc(L_SALE_TIP)}">${ic("lock",12)} Vânzare</th><th>Notă</th></tr></thead><tbody>
     ${L.map(l=>`<tr data-id="${esc(l.id)}" class="${l.status==='nou'?'lnew':''}">
       <td class="day">${lWhen(l.created_at)}</td>
       <td><div class="nm">${esc(lName(l))}</div><div class="em">${l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:""}${l.phone&&l.email?" · ":""}${esc(l.email||"")}${l.city?" · "+esc(l.city):""}</div>${(()=>{ const i=lInfo(l), t=[i.reason,i.obs].filter(Boolean).join(" — "); return t?`<div class="lobs" title="Ce a scris clientul în formular">${esc(t.length>160?t.slice(0,160)+"…":t)}</div>`:""; })()}</td>
-      <td><span class="lsrc s-${esc(lShowSrc(l))}">${esc(L_SRC[lShowSrc(l)]||lShowSrc(l))}</span><div class="em">${esc(lFormLbl(l.form))}</div></td>
+      <td>${lListSrc(l)}<div class="em">${esc(lFormLbl(l.form))}</div></td>
       <td><select data-k="assigned_to" ${lWhoLocked(l)?`disabled title="${esc(L_NEED_OFFICE)}"`:""}>${lWhoOpts(l.assigned_to)}</select>${lWhoLocked(l)?`<div class="em">după „Sunat Office”</div>`:""}</td>
       <td><select data-k="status" class="lst-${esc(l.status)}">${lStOpts(l.status)}</select>${l.demo_at?`<div class="em">demo ${lWhen(l.demo_at)}</div>`:""}</td>
       <td>${lSaleCell(l)}</td>
@@ -4431,7 +4433,7 @@ function openLead(l){
   const dr=document.createElement("div"); dr.className="drawer";
   const kv = (k,v) => v ? `<div class="k">${k}</div><div>${v}</div>` : "";
   dr.innerHTML=`
-    <header><div><p class="dtitle">${esc(lName(l))}</p><p class="dsub"><span class="lsrc s-${esc(lShowSrc(l))}">${esc(L_SRC[lShowSrc(l)]||lShowSrc(l))}</span> · primit ${lWhen(l.created_at)}</p></div><button class="x" id="closeDr">×</button></header>
+    <header><div><p class="dtitle">${esc(lName(l))}</p><p class="dsub">${lListSrc(l) ? lListSrc(l)+" · " : ""}primit ${lWhen(l.created_at)}</p></div><button class="x" id="closeDr">×</button></header>
     <div class="body">
       <div class="lsalebox ${lIsSale(l)?'yes':''}">${ic("lock",18)}<div>
         <b>Vânzare: ${lIsSale(l)?"DA — a cumpărat":"încă nu"}</b>
