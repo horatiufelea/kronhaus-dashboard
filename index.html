@@ -676,6 +676,12 @@
 
   /* ---- Facturi ---- */
   .itable td{vertical-align:middle;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .qi{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;border:1px solid #A8A29E;color:#78716C;font:600 10px/1 Georgia,serif;font-style:italic;cursor:help;margin-left:4px;flex:none;vertical-align:1px;background:#fff}
+  .qi:hover,.qi:focus{border-color:#00653E;color:#00653E;outline:none}
+  #qiPop{position:fixed;z-index:400;max-width:330px;background:#23282A;color:#fff;font-size:12.5px;line-height:1.45;padding:10px 12px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:none}
+  #qiPop.show{display:block}
+  .inote{margin:10px 2px 0;font-size:12.5px;color:#57534E;line-height:1.5;background:#F5F5F4;border:1px solid #E7E5E4;border-radius:8px;padding:10px 12px}
+  .inote b{color:#23282A}
   .itable thead th{padding:10px 12px;background:#F5F5F4;border-bottom:1px solid #DCD9D6;color:#57534E;font-weight:600}
   .itable tbody tr{cursor:pointer}
   .itable tbody tr:nth-child(even) td{background:var(--zebra)}
@@ -1393,6 +1399,19 @@ function badges(r){
   return '<div class="badges">'+b.join("")+'</div>';
 }
 // căsuța „Curs EUR” din rândul de indicatori (Comenzi și Facturi)
+// ⓘ = explicație: la mouse (title) și la click/atingere (fereastră mică)
+const qi = t => `<span class="qi" tabindex="0" role="button" aria-label="Explicație" data-qi="${esc(t)}" title="${esc(t)}">i</span>`;
+document.addEventListener("click", e=>{
+  let p=document.getElementById("qiPop"); const q=e.target.closest(".qi");
+  if(!q){ if(p) p.classList.remove("show"); return; }
+  e.preventDefault(); e.stopPropagation();
+  if(!p){ p=document.createElement("div"); p.id="qiPop"; document.body.appendChild(p); }
+  if(p.classList.contains("show") && p._for===q){ p.classList.remove("show"); return; }
+  p.textContent=q.dataset.qi; p._for=q; p.classList.add("show");
+  const r=q.getBoundingClientRect(), w=p.offsetWidth, h=p.offsetHeight;
+  p.style.left=Math.max(8,Math.min(innerWidth-w-8, r.left+r.width/2-w/2))+"px";
+  p.style.top=(r.bottom+8+h>innerHeight ? r.top-h-8 : r.bottom+8)+"px";
+}, true);
 function rateKpi(){
   const old = RATE_DAY && Math.floor((Date.now()-new Date(RATE_DAY+"T12:00:00"))/864e5) > 4;
   return {n:EUR.toLocaleString("hu-HU",{minimumFractionDigits:2,maximumFractionDigits:2})+" Ft", l:"Curs EUR (1 €)", i:"euro", t: RATE_TIP, eOld: !RATE_DAY || old,
@@ -1426,7 +1445,7 @@ function kpis(list){
     {vat:vatBox(revN, rev-revN, rev, "Total încasat", revNE, revE-revNE, revE), l:"Bani încasați", c:"k-purple", i:"euro",
      t:"Suma comenzilor încasate. Partea fără TVA și TVA-ul sunt calculate cu cota de 27% din Ungaria, aceeași ca pe facturile Thermomix."},
     {...rateKpi(), c:"k-blue"},
-  ].map(k=>`<div class="kpi ${k.c}"${k.t?` title="${esc(k.t)}"`:''}${k.go?` data-go="${k.go}" style="cursor:pointer"`:''}>${k.vat||`<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
+  ].map(k=>`<div class="kpi ${k.c}"${k.go?` data-go="${k.go}" style="cursor:pointer"`:''}>${k.vat||`<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}${k.t?qi(k.t):''}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
   $("#kpis").innerHTML=html;
   const g=$("#kpis").querySelector("[data-go]"); if(g) g.onclick=()=>kpiGoPending();
 }
@@ -1870,19 +1889,20 @@ function renderInvoices(){
   const sumN = inYear.reduce((s,x)=>s+Number(x.netto||0),0), sumA = inYear.reduce((s,x)=>s+Number(x.afa||0),0);
   $("#iKpis").innerHTML = [
     {n:real.length, l:"Facturi active", e: nAnul ? nAnul+(nAnul===1?" factură anulată (storno)":" facturi anulate (storno)") : "nicio factură anulată", i:"file",
-     t:"Facturi active = facturile emise care nu au fost anulate. O anulare face în Számlázz.hu două documente: factura anulată (stornată) și factura storno, cu minus. Ele nu se numără la active; în listă le vezi cu filtrul Storno."},
+     t:"Facturi active = facturile emise în Számlázz.hu (programul nostru de facturare) care nu au fost anulate. O anulare face în Számlázz.hu două documente: factura anulată (stornată) și factura storno, cu minus. Ele nu se numără la active; în listă le vezi cu filtrul Storno."},
     {vat:true, l:"Total facturat", i:"receipt",
      t:"Suma facturilor din Számlázz.hu pe perioada aleasă. Facturile anulate și storno-urile lor se anulează între ele, deci nu schimbă totalul."},
-    {n:ft(paid), l:"Încasat", e:eurFmt(real.reduce((s,x)=>s+toEur(Math.min(Number(x.paid_amount||0),Number(x.brutto||0)), x.kelt),0)), i:"check", bar: sumB>0?Math.round(paid*100/sumB):0},
-    {n:ft(left), l:"De încasat", e: open.length ? open.length+(open.length===1?" factură":" facturi")+(late?" · "+late+" restante":"") : "nimic de încasat ✓", i:"clock", red: late>0},
+    {n:ft(paid), l:"Încasat", t:"Suma plătită pe facturile active, așa cum apare în Számlázz.hu (plățile înregistrate pe fiecare factură). Hub-ul nu citește banca: dacă o plată nu e trecută în Számlázz, nu apare nici aici.", e:eurFmt(real.reduce((s,x)=>s+toEur(Math.min(Number(x.paid_amount||0),Number(x.brutto||0)), x.kelt),0)), i:"check", bar: sumB>0?Math.round(paid*100/sumB):0},
+    {n:ft(left), l:"De încasat", t:"Facturile active care în Számlázz.hu nu au încă plata înregistrată (sau o au doar parțial). „Restante” = a trecut termenul de plată.", e: open.length ? open.length+(open.length===1?" factură":" facturi")+(late?" · "+late+" restante":"") : "nimic de încasat ✓", i:"clock", red: late>0},
     rateKpi(),
-  ].map(k=>`<div class="kpi ${k.red?'k-red':''}"${k.t?` title="${esc(k.t)}"`:''}>${k.vat ? vatBox(sumN, sumA, sumB, "Total cu TVA", inYear.reduce((s,x)=>s+toEur(x.netto, x.kelt),0), inYear.reduce((s,x)=>s+toEur(x.afa, x.kelt),0), inYear.reduce((s,x)=>s+toEur(x.brutto, x.kelt),0)) : `<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
+  ].map(k=>`<div class="kpi ${k.red?'k-red':''}">${k.vat ? vatBox(sumN, sumA, sumB, "Total cu TVA", inYear.reduce((s,x)=>s+toEur(x.netto, x.kelt),0), inYear.reduce((s,x)=>s+toEur(x.afa, x.kelt),0), inYear.reduce((s,x)=>s+toEur(x.brutto, x.kelt),0)) : `<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}${k.t?qi(k.t):''}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
 
   if(!L.length){ $("#iWrap").innerHTML='<div class="empty">Nicio factură pentru filtrul ales.</div>'; return; }
   const money = (n,cur,day) => { const v=Number(n||0); return `<div class="amt">${v.toLocaleString("hu-HU")} ${cur&&cur!=="HUF"?esc(cur):"Ft"}</div><div class="eu">${eur(v, day)}</div>`; };
+  const tA=L.reduce((s,x)=>s+Number(x.afa||0),0);
   const tN=L.reduce((s,x)=>s+Number(x.netto||0),0), tB=L.reduce((s,x)=>s+Number(x.brutto||0),0), tL=L.reduce((s,x)=>s+(invState(x).left||0),0);
   $("#iWrap").innerHTML = `<div class="tscroll"><table class="itable">
-    <thead><tr><th class="ic"></th><th>Număr factură</th><th>Data emiterii</th><th>Termen de plată</th><th>Client</th><th class="r">Net</th><th class="r">Brut</th><th class="r">De încasat</th><th class="ic"></th></tr></thead>
+    <thead><tr><th class="ic"></th><th>Număr factură${qi("Numărul facturii din Számlázz.hu, programul nostru de facturare. Toate datele din acest tabel vin de acolo, automat, din oră în oră. Sub număr: metoda de plată scrisă pe factură.")}</th><th>Data emiterii</th><th>Termen de plată</th><th>Client</th><th class="r">Factură fără TVA${qi("Valoarea netă a facturii (fără TVA), din Számlázz.hu.")}</th><th class="r">TVA datorat${qi("TVA-ul de pe factură (27%), pe care firma îl datorează statului. Din Számlázz.hu.")}</th><th class="r">Factură cu TVA inclus${qi("Totalul de plată al facturii = fără TVA + TVA. Din Számlázz.hu.")}</th><th class="r">Stare plată${qi("Starea vine automat din Számlázz.hu, nu se bifează în Hub. Detalii în nota de sub tabel.")}</th><th class="ic"></th></tr></thead>
     <tbody>${L.map(x=>{ const st=invState(x), a=x.details.alap||{};
       return `<tr data-n="${esc(x.szamlaszam)}" class="${st.k==='storno'||st.k==='stornoed'?'istorno':''}">
         <td class="ic"><span class="idoc ${st.k}" title="${st.k==='storno'?'Factură storno':st.k==='stornoed'?'Factură stornată':'Factură'}">${ic("file",15)}</span></td>
@@ -1891,11 +1911,15 @@ function renderInvoices(){
         <td class="${st.late?'ilate':''}">${fmtD(x.fizh)}</td>
         <td><div class="nm">${esc(x.partner_name)||'—'}</div>${x.order_key?`<div class="sub2">comanda #${esc(x.order_key)}</div>`:''}</td>
         <td class="r">${money(x.netto,x.devizanem,x.kelt)}</td>
+        <td class="r">${money(x.afa,x.devizanem,x.kelt)}</td>
         <td class="r">${money(x.brutto,x.devizanem,x.kelt)}</td>
         <td class="r">${st.k==='open'?`<div class="amt ${st.late?'ilate':''}">${st.left.toLocaleString("hu-HU")} Ft</div><div class="chip ${st.c}">${st.l}</div>`:`<span class="chip ${st.c}">${esc(st.l)}</span>`}</td>
         <td class="ic"><button class="imenu" data-menu="${esc(x.szamlaszam)}" title="Acțiuni">⋮</button></td></tr>`; }).join("")}</tbody>
-    <tfoot><tr><td></td><td colspan="4">Număr de facturi: <b>${L.length}</b></td><td class="r"><b>${tN.toLocaleString("hu-HU")} Ft</b></td><td class="r"><b>${tB.toLocaleString("hu-HU")} Ft</b></td><td class="r"><b>${tL.toLocaleString("hu-HU")} Ft</b></td><td></td></tr></tfoot>
-  </table></div>`;
+    <tfoot><tr><td></td><td colspan="4">Număr de facturi: <b>${L.length}</b></td><td class="r"><b>${tN.toLocaleString("hu-HU")} Ft</b></td><td class="r"><b>${tA.toLocaleString("hu-HU")} Ft</b></td><td class="r"><b>${tB.toLocaleString("hu-HU")} Ft</b></td><td class="r"><b>${tL.toLocaleString("hu-HU")} Ft</b></td><td></td></tr></tfoot>
+  </table></div>
+  <div class="inote">${ic("info",13)} <b>De unde vin datele.</b> Totul din acest tabel vine din <b>Számlázz.hu</b>, automat, din oră în oră; în Hub nu se scrie nimic de mână.
+  <br><b>Metoda de plată</b> (sub numărul facturii) = ce s-a ales pe factură la emitere (transfer, card, SimplePay). E o informație de pe factură, nu o confirmare de la bancă.
+  <br><b>Stare plată</b>: „Plătită” = în Számlázz.hu factura are înregistrată plata pentru toată suma. Plata apare acolo fie când factura e emisă direct ca plătită (de ex. plată cu cardul), fie când cineva înregistrează încasarea. Hub-ul nu citește extrasul bancar, deci starea e atât de sigură cât e de corect ținut Számlázz.hu. „Stornată” / „Storno” = factură anulată și documentul ei de anulare.</div>`;
   const W=$("#iWrap");
   W.querySelectorAll("tbody tr").forEach(tr=>tr.onclick=e=>{ if(e.target.closest("[data-menu]")) return; e.preventDefault(); openInvDetail(INV.find(x=>x.szamlaszam===tr.dataset.n)); });
   W.querySelectorAll("[data-menu]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); openInvMenu(b, INV.find(x=>x.szamlaszam===b.dataset.menu)); });
