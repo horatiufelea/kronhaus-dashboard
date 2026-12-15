@@ -1011,7 +1011,7 @@
       <div class="chart-card cc-green wide" id="adsCard"><h3><i data-ic="megaphone" data-s="16"></i> Reclame Google Ads: cât am cheltuit și ce am primit</h3>
         <p class="cnote">Cheltuiala vine automat din contul Google Ads (din oră în oră). Leadurile = formularele de pe site venite din reclamă; vânzare = telefonul leadului apare la o comandă încasată.</p>
         <div id="adsBox"><div class="empty">Se încarcă…</div></div></div>
-      <div class="chart-card cc-blue"><h3><i data-ic="megaphone" data-s="16"></i> De unde vin comenzile (sursă)</h3><div class="cbox"><canvas id="mSource"></canvas></div></div>
+      <div class="chart-card cc-blue"><h3><i data-ic="megaphone" data-s="16"></i> De unde vin comenzile (sursă)</h3><p class="cnote">„Lead …” = comanda a venit dintr-un formular (același telefon); restul după eticheta UTM a linkului.</p><div class="cbox"><canvas id="mSource"></canvas></div></div>
       <div class="chart-card cc-purple"><h3><i data-ic="card" data-s="16"></i> Metoda de plată aleasă</h3><div class="cbox"><canvas id="mPay"></canvas></div></div>
       <div class="chart-card cc-green wide"><h3><i data-ic="gantt" data-s="16"></i> Vânzări pe lună</h3><p class="cnote">Comenzi Thermomix (bare) și bani încasați (linie)</p><div class="cbox"><canvas id="mMonthly"></canvas></div></div>
       <div class="chart-card cc-amber wide"><h3><i data-ic="flag" data-s="16"></i> Campanii</h3><div id="mCampaigns"></div></div>
@@ -4159,7 +4159,7 @@ async function loadMarketing(force){
     AD_SPEND = r.error ? { error:r.error.message } : (r.data||[]);
     if(force) STAT_LEADS_AT = 0;
   }
-  loadStatLeads().then(()=>renderAds()).catch(e=>{ const b=$("#adsBox"); if(b) b.innerHTML='<div class="empty">Leadurile nu s-au putut citi: '+esc(e.message||e)+'</div>'; });
+  loadStatLeads().then(()=>{ if(activeMod==="marketing") renderMarketing(); else renderAds(); }).catch(e=>{ const b=$("#adsBox"); if(b) b.innerHTML='<div class="empty">Leadurile nu s-au putut citi: '+esc(e.message||e)+'</div>'; });
   if(!MKT_DETAIL || force){
     const { data, error } = await sb.from("v_order_detail").select("key,utm_source,utm_medium,utm_campaign,coupon");
     if(error){ $("#mKpis").innerHTML=""; $("#mHint").innerHTML='<div class="hint">'+ic("alert",17)+'<span>Eroare: '+esc(error.message)+'</span></div>'; return; }
@@ -4167,14 +4167,18 @@ async function loadMarketing(force){
   }
   renderMarketing();
 }
+// cheia comenzii → leadul din care a venit (aceeași potrivire ca la Leaduri: telefon, comandă încasată)
+function mLeadOf(){ const m={}; (STAT_LEADS||[]).forEach(l=>{ const s=l._sale; if(s&&s.is_sale&&s.matched_order_key&&!m[s.matched_order_key]) m[s.matched_order_key]=l; }); return m; }
+const mLeadSrc = l => "Lead "+(lIsMeta(l) ? (l.source==="instagram"?"Instagram":"Facebook") : (L_SRC[lShowSrc(l)]||l.source||"site"));
 function mRows(){
   const now=new Date(); const from30=new Date(now.getTime()-30*864e5).toISOString().slice(0,10);
   const mStart=todayISO().slice(0,7)+"-01";
+  const LO=mLeadOf();
   return ROWS.filter(r=>r.is_real).filter(r=>{
     if(MPERIOD==="30") return r.order_day && r.order_day>=from30;
     if(MPERIOD==="month") return r.order_day && r.order_day>=mStart;
     return true;
-  }).map(r=>({ ...r, ...(MKT_DETAIL[r.key]||{}) }));
+  }).map(r=>({ ...r, ...(MKT_DETAIL[r.key]||{}), _lead: LO[r.key]||null }));
 }
 const srcLabel = s => { s=(s||"").trim().toLowerCase(); return s ? s.charAt(0).toUpperCase()+s.slice(1) : "Direct / necunoscut"; };
 function countBy(list, fn){ const m={}; list.forEach(r=>{ const k=fn(r); m[k]=(m[k]||0)+1; }); return Object.entries(m).sort((a,b)=>b[1]-a[1]); }
@@ -4225,17 +4229,18 @@ function renderMarketing(){
   const rev = conf.reduce((s,r)=>s+Number(r.sum_gross||0),0);
   const avg = L.length ? L.reduce((s,r)=>s+Number(r.sum_gross||0),0)/L.length : 0;
   const avgE = L.length ? L.reduce((s,r)=>s+toEur(r.sum_gross, r.order_day),0)/L.length : 0;
-  const tracked = L.filter(r=>r.utm_source||r.utm_campaign||r.coupon).length;
+  const nUtm = L.filter(r=>r.utm_source||r.utm_campaign||r.coupon).length, nLead = L.filter(r=>r._lead).length;
+  const tracked = L.filter(r=>r._lead||r.utm_source||r.utm_campaign||r.coupon).length;
   const conv = L.length ? Math.round(conf.length*100/L.length) : 0;
   $("#mKpis").innerHTML = [
     {n:L.length, l:"Comenzi Thermomix", e:"", c:"k-blue", i:"receipt"},
     {n:conv+"%", l:"Comenzi încasate", e:conf.length+" din "+L.length, c:"k-green", i:"check", bar:conv},
     {n:ft(Math.round(avg)), l:"Valoare medie comandă", e:eurFmt(avgE), c:"k-purple", i:"euro"},
-    {n:(L.length?Math.round(tracked*100/L.length):0)+"%", l:"Cu sursă cunoscută", e:tracked+" comenzi cu UTM / cupon", c:"k-amber", i:"megaphone", bar:(L.length?Math.round(tracked*100/L.length):0)},
+    {n:(L.length?Math.round(tracked*100/L.length):0)+"%", l:"Cu sursă cunoscută", e:tracked+" din "+L.length+" comenzi · "+nLead+" din leaduri"+(nUtm?" · "+nUtm+" cu UTM / cupon":""), c:"k-amber", i:"megaphone", bar:(L.length?Math.round(tracked*100/L.length):0)},
   ].map(k=>`<div class="kpi ${k.c}"><div class="n">${k.n}</div><div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
 
   $("#mHint").innerHTML = (L.length && !tracked) ? `<div class="hint">${ic("info",17)}<span>
-    <b>Încă nu știm de unde vin clienții.</b> Nicio comandă din perioada aleasă nu are sursă (UTM) sau cupon.
+    <b>Încă nu știm de unde vin clienții.</b> Nicio comandă din perioada aleasă nu vine dintr-un lead și nu are sursă (UTM) sau cupon.
     Folosiți <b>generatorul de link</b> de mai jos pentru fiecare postare, reclamă sau email — de la următoarea comandă
     vom vedea aici ce canal aduce vânzări.</span></div>` : "";
 
@@ -4266,7 +4271,7 @@ function buildMarketingCharts(L){
   const PAL=[C_GREEN,"#0B4D2A","#4FA874","#8CC8A2","#2E6B4A","#C3E3CF","#6F6A65","#A8A29E"];
   const top = (arr,n)=>{ if(arr.length<=n) return arr; const rest=arr.slice(n-1).reduce((s,x)=>s+x[1],0); return [...arr.slice(0,n-1),["Altele",rest]]; };
 
-  const src=top(countBy(L, r=>srcLabel(r.utm_source)),7);
+  const src=top(countBy(L, r=>r._lead ? mLeadSrc(r._lead) : srcLabel(r.utm_source)),7);
   if(cctx("mSource")) MCH.src=new Chart(cctx("mSource"),{type:"doughnut",
     data:{labels:src.length?src.map(x=>x[0]):["Fără date"],datasets:[{data:src.length?src.map(x=>x[1]):[1],backgroundColor:src.length?PAL:["#e3e8e5"],borderColor:"#fff",borderWidth:2}]},
     options:optDonut()});
