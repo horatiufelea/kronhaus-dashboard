@@ -606,6 +606,10 @@
   .kpi .vat i{font-style:normal;text-align:right;white-space:nowrap;font-size:12px;color:var(--muted)} .kpi .vat i.tot{color:var(--ink);font-weight:600;border-top:1px solid var(--line);padding-top:3px;margin-top:1px}
   .kpi .vat .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:1px;color:var(--ink)} .kpi .vat b.tot{color:var(--kc);font-size:15px}
   .kpi .e.old{color:#c2410c}
+  .mtool{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .mtbl{width:100%;margin-top:14px;font-size:13px} .mtbl th{white-space:nowrap} .mtbl td.r,.mtbl th.r{text-align:right}
+  .mtbl tfoot td{font-weight:700;border-top:2px solid var(--line)} .mtbl .dsub{font-size:11.5px;color:var(--muted)}
+  .mtbl .up{color:#00653E;font-weight:600} .mtbl .dn{color:#c2410c;font-weight:600} .mtbl .cur td:first-child::after{content:" · în curs";color:var(--muted);font-weight:400;font-size:11.5px}
   .eprice{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:12.5px;color:var(--muted)} .eprice b{color:var(--ink);font-weight:600} .eprice .up{color:#00653E} .eprice .dn{color:#c2410c}
   .mexpl{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px;color:var(--muted);line-height:1.45} .mexpl li{margin-top:3px} .mexpl b{color:var(--ink);font-weight:600}
   .kpis.tiles .kpi{border:1px solid var(--kb);border-left:4px solid var(--kc);border-radius:var(--radius);background:var(--kt);box-shadow:var(--shadow)}
@@ -953,6 +957,14 @@
           <div class="cbox" style="height:220px"><canvas id="chEurPrice"></canvas></div><div class="eprice" id="eurPriceNote"></div></div>
         <div class="chart-card cc-amber wide"><h3><i data-ic="pin" data-s="16"></i> Comenzi pe oraș</h3><div class="cbox"><canvas id="chCity"></canvas></div></div>
         <div class="chart-card cc-purple wide"><h3><i data-ic="euro" data-s="16"></i> Încasări pe zi</h3><div class="cbox"><canvas id="chDaily"></canvas></div></div>
+        <div class="chart-card cc-green wide" id="monthlyCard"><h3><i data-ic="calendar" data-s="16"></i> Thermomix-uri vândute lunar prin hub</h3>
+          <p class="cnote" style="margin:-4px 0 10px">Comenzile din shop pe care le vede Hub-ul, comparate pe perioade. Încasate = cu dovadă de plată (card, factură plătită sau transfer confirmat).</p>
+          <div class="mtool">
+            <div class="seg" id="mGran"><button data-g="m" class="on">Pe luni</button><button data-g="q">Pe trimestre</button><button data-g="y">Pe ani</button></div>
+            <div class="seg" id="mMet"><button data-m="n" class="on">Bucăți</button><button data-m="ft">Bani (Ft)</button><button data-m="eur">Bani (€)</button></div>
+          </div>
+          <div class="cbox" style="height:280px"><canvas id="chMonthly"></canvas></div>
+          <div id="monthlyTbl"></div></div>
       </div>
     </div>
 
@@ -2538,6 +2550,65 @@ function buildConsTable(){
 }
 // click pe „Verifică diferența” → lista comenzilor neîncasate
 function kpiGoPending(){ const b=document.querySelector('#segStatus [data-st="pending"]'); const ob=document.querySelector('[data-tab="orders"]'); if(ob) ob.click(); if(b) b.click(); }
+/* ===== Thermomix-uri vândute lunar prin hub: grafic + tabel, pe luni / trimestre / ani ===== */
+let MSTAT = { g:"m", m:"n" };
+// cifrele scrise deasupra coloanelor (fără plugin extern)
+const valLabels = { id:"valLabels", afterDatasetsDraw(ch, a, o){ const {ctx}=ch; ctx.save(); ctx.font="600 11px "+C_FONT; ctx.textAlign="center"; ctx.textBaseline="bottom";
+  ch.data.datasets.forEach((ds,i)=>{ const meta=ch.getDatasetMeta(i); if(meta.hidden) return;
+    meta.data.forEach((bar,j)=>{ const v=ds.data[j]; if(!v) return; ctx.fillStyle=i===ch.data.datasets.length-1?"#00653E":"#78716C"; ctx.fillText((o.fmt||String)(v), bar.x, bar.y-3); }); });
+  ctx.restore(); } };
+function periodsOf(real, g){
+  const key = d => { const y=d.slice(0,4), m=+d.slice(5,7); return g==="y" ? y : g==="q" ? y+"-Q"+Math.ceil(m/3) : d.slice(0,7); };
+  const by={}; real.forEach(r=>{ if(!r.order_day) return; const k=key(String(r.order_day)); const o=by[k]=by[k]||{n:0,c:0,ft:0,eu:0,nft:0,neu:0};
+    const v=Number(r.sum_gross||0), e=toEur(v, r.order_day); o.n++; o.nft+=v; o.neu+=e; if(r.is_confirmed_sale){ o.c++; o.ft+=v; o.eu+=e; } });
+  const ks=Object.keys(by).sort(); if(!ks.length) return [];
+  // perioadele fără comenzi apar și ele (cu 0), ca să se vadă golurile
+  const all=[]; let [y,x]= g==="y" ? [+ks[0],0] : g==="q" ? [+ks[0].slice(0,4), +ks[0].slice(-1)] : [+ks[0].slice(0,4), +ks[0].slice(5,7)];
+  const last=ks[ks.length-1];
+  for(let i=0;i<500;i++){ const k = g==="y" ? String(y) : g==="q" ? y+"-Q"+x : y+"-"+String(x).padStart(2,"0");
+    all.push({k, ...(by[k]||{n:0,c:0,ft:0,eu:0,nft:0,neu:0})}); if(k===last) break;
+    if(g==="y") y++; else if(g==="q"){ x++; if(x>4){x=1;y++;} } else { x++; if(x>12){x=1;y++;} } }
+  return all;
+}
+function periodLabel(k, g, long){
+  if(g==="y") return k;
+  if(g==="q") return "T"+k.slice(-1)+" "+k.slice(0,4);
+  const d=new Date(k+"-15T12:00:00"); const m=d.toLocaleDateString("ro-RO",{month:long?"long":"short"}).replace(".","");
+  return (long? m.charAt(0).toUpperCase()+m.slice(1) : m)+" "+k.slice(0,4);
+}
+function buildMonthly(){
+  if(typeof Chart==="undefined" || !$("#chMonthly")) return;
+  if(CH.monthly){ try{CH.monthly.destroy();}catch(e){} CH.monthly=null; }
+  const g=MSTAT.g, m=MSTAT.m, P=periodsOf(ROWS.filter(r=>r.is_real), g);
+  const nowK = (()=>{ const d=todayISO(); return g==="y"?d.slice(0,4):g==="q"?d.slice(0,4)+"-Q"+Math.ceil(+d.slice(5,7)/3):d.slice(0,7); })();
+  const big = v => v>=1e6 ? (v/1e6).toLocaleString("ro-RO",{maximumFractionDigits:1})+" mil" : Math.round(v).toLocaleString("ro-RO");
+  const fmt = m==="n" ? (v=>String(v)) : m==="ft" ? (v=>big(v)+" Ft") : (v=>Math.round(v).toLocaleString("ro-RO")+" €");
+  const A = m==="n" ? P.map(p=>p.n) : m==="ft" ? P.map(p=>p.nft) : P.map(p=>Math.round(p.neu));
+  const B = m==="n" ? P.map(p=>p.c) : m==="ft" ? P.map(p=>p.ft) : P.map(p=>Math.round(p.eu));
+  CH.monthly = new Chart(cctx("chMonthly"),{type:"bar", plugins:[valLabels],
+    data:{labels:P.map(p=>periodLabel(p.k,g)), datasets:[
+      {label: m==="n"?"Comenzi":"Valoare comenzi", data:A, backgroundColor:C_AMBER, borderRadius:4, maxBarThickness:46},
+      {label: m==="n"?"Încasate":"Bani încasați", data:B, backgroundColor:C_GREEN, borderRadius:4, maxBarThickness:46}]},
+    options:{maintainAspectRatio:false,responsive:true,layout:{padding:{top:18}},
+      plugins:{valLabels:{fmt}, legend:{position:"bottom",labels:{boxWidth:12,padding:14}},
+        tooltip:{callbacks:{label:c=>" "+c.dataset.label+": "+(m==="n"?c.raw+" buc.":m==="ft"?Number(c.raw).toLocaleString("hu-HU")+" Ft":Number(c.raw).toLocaleString("ro-RO")+" €")}}},
+      scales:{y:{beginAtZero:true,grid:{color:C_GRID},ticks:{precision:0,callback:v=>m==="n"?v:fmt(v)}},x:{grid:{display:false}}}}});
+  // tabelul: cea mai nouă perioadă sus
+  const pct=(a,b)=> b ? Math.round((a-b)*100/b) : null;
+  const unit = g==="y"?"anul":g==="q"?"trimestrul":"luna";
+  const rows=P.map((p,i)=>{ const prev=P[i-1]; const d = prev ? p.c-prev.c : null, dp = prev ? pct(p.c, prev.c) : null;
+    const cmp = !prev ? '<span class="dsub">—</span>' : d===0 ? '<span class="dsub">la fel</span>' :
+      `<span class="${d>0?'up':'dn'}">${d>0?"▲ +":"▼ "}${d} buc.${dp!==null?` (${dp>0?"+":""}${dp}%)`:""}</span>`;
+    return `<tr class="${p.k===nowK?'cur':''}"><td><b>${periodLabel(p.k,g,true)}</b></td><td class="r">${p.n}</td><td class="r"><b>${p.c}</b></td>
+      <td class="r">${p.n?Math.round(p.c*100/p.n)+"%":"—"}</td><td class="r">${ft(p.ft)}<div class="dsub">${eurFmt(p.eu)}</div></td>
+      <td class="r">${cmp}</td></tr>`; }).reverse().join("");
+  const T=P.reduce((t,p)=>({n:t.n+p.n,c:t.c+p.c,ft:t.ft+p.ft,eu:t.eu+p.eu}),{n:0,c:0,ft:0,eu:0});
+  $("#monthlyTbl").innerHTML = P.length ? `<div class="tscroll"><table class="items mtbl"><thead><tr><th>Perioada</th><th class="r">Comenzi</th><th class="r">Thermomix-uri încasate</th><th class="r">% încasate</th><th class="r">Bani încasați</th><th class="r">Față de ${unit} anterio${g==="m"?"ară":"r"}</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td>Total</td><td class="r">${T.n}</td><td class="r">${T.c}</td><td class="r">${T.n?Math.round(T.c*100/T.n)+"%":"—"}</td><td class="r">${ft(T.ft)}<div class="dsub">${eurFmt(T.eu)}</div></td><td></td></tr></tfoot></table></div>` : '<div class="empty">Nicio comandă încă.</div>';
+}
+document.addEventListener("click", e=>{ const b=e.target.closest("#mGran button, #mMet button"); if(!b) return;
+  const seg=b.parentElement; seg.querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b));
+  if(b.dataset.g) MSTAT.g=b.dataset.g; if(b.dataset.m) MSTAT.m=b.dataset.m; buildMonthly(); });
 function buildStats(){
   if(typeof Chart==="undefined"){ return; }
   destroyCharts();
@@ -2586,6 +2657,8 @@ function buildStats(){
   if(cctx("chDaily")) CH.daily=new Chart(cctx("chDaily"),{type:"bar",
     data:{labels:days.length?days:["—"],datasets:[{data:days.length?days.map(d=>byDay[d]):[0],backgroundColor:C_GREEN,borderRadius:4,maxBarThickness:40}]},
     options:optVbar()});
+
+  buildMonthly();
 
   // 4) Comenzi pe oraș (reale), top 8
   const byCity={}; real.forEach(r=>{ const c=(r.inv_city&&r.inv_city.trim())||"—"; byCity[c]=(byCity[c]||0)+1; });
