@@ -607,7 +607,8 @@
   .kpi .vat .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:1px;color:var(--ink)} .kpi .vat b.tot{color:var(--kc);font-size:15px}
   .kpi .e.old{color:#c2410c}
   .lsk{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px} .lsk>div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#FAFAF9}
-  .mtable .mut,.mtable .nm.mut{color:var(--muted);font-weight:400}
+  .mtable .mut,.mtable .nm.mut{color:var(--muted);font-weight:400} .lsk.l6{grid-template-columns:repeat(6,1fr)} @media (max-width:1200px){ .lsk.l6{grid-template-columns:repeat(3,1fr)} }
+  #adsBox .mtable .em{font-size:11.5px;color:var(--muted);font-weight:400;margin-top:2px} #adsBox .seg button{font-size:12.5px}
   .lsk b{display:block;font-size:22px;color:#00653E;line-height:1.2} .lsk span{font-size:12px;color:var(--muted)} @media (max-width:900px){ .lsk{grid-template-columns:1fr 1fr} }
   .mtool{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
   .mtbl{width:100%;margin-top:14px;font-size:13px} .mtbl th{white-space:nowrap} .mtbl td.r,.mtbl th.r{text-align:right}
@@ -1008,7 +1009,7 @@
     <div class="kpis tiles" id="mKpis"></div>
     <div id="mHint"></div>
     <div class="chart-grid">
-      <div class="chart-card cc-green wide" id="adsCard"><h3><i data-ic="megaphone" data-s="16"></i> Reclame Google Ads: cât am cheltuit și ce am primit</h3>
+      <div class="chart-card cc-green wide" id="adsCard"><h3><i data-ic="megaphone" data-s="16"></i> Reclame Google Ads: pe ce se cheltuie banii și ce aduc</h3>
         <p class="cnote">Cheltuiala vine automat din contul Google Ads (din oră în oră). Leadurile = formularele de pe site venite din reclamă; vânzare = telefonul leadului apare la o comandă încasată.</p>
         <div id="adsBox"><div class="empty">Se încarcă…</div></div></div>
       <div class="chart-card cc-blue"><h3><i data-ic="megaphone" data-s="16"></i> De unde vin comenzile (sursă)</h3><p class="cnote">„Lead …” = comanda a venit dintr-un formular (același telefon); restul după eticheta UTM a linkului.</p><div class="cbox"><canvas id="mSource"></canvas></div></div>
@@ -4152,11 +4153,15 @@ function openTask(t, preset){
 }
 
 /* ===================== MARKETING ===================== */
-let MKT_DETAIL=null, MPERIOD="all", MCH={}, AD_SPEND=null;
+let MKT_DETAIL=null, MPERIOD="all", MCH={}, AD_SPEND=null, AD_DET=[], ADS_DIM="campaign", ADS_ALL=false;
+async function sbAll(table, cols, order){
+  const out=[]; for(let i=0;i<100000;i+=1000){ const r=await sb.from(table).select(cols).order(order).range(i,i+999);
+    if(r.error) return { error:r.error.message }; out.push(...(r.data||[])); if((r.data||[]).length<1000) break; } return out; }
 async function loadMarketing(force){
   if(!AD_SPEND || force){
-    const r = await sb.from("ad_spend").select("platform,day,campaign_id,campaign_name,utm_campaign,cost,currency,clicks,impressions,updated_at").order("day").limit(20000);
-    AD_SPEND = r.error ? { error:r.error.message } : (r.data||[]);
+    const [a,d] = await Promise.all([ sbAll("ad_spend","platform,day,campaign_id,campaign_name,utm_campaign,cost,currency,clicks,impressions,conversions,updated_at","day"),
+      sbAll("ad_spend_detail","kind,day,campaign_id,key,label,extra,cost,impressions,clicks,conversions","day") ]);
+    AD_SPEND = a; AD_DET = Array.isArray(d) ? d : [];
     if(force) STAT_LEADS_AT = 0;
   }
   loadStatLeads().then(()=>{ if(activeMod==="marketing") renderMarketing(); else renderAds(); }).catch(e=>{ const b=$("#adsBox"); if(b) b.innerHTML='<div class="empty">Leadurile nu s-au putut citi: '+esc(e.message||e)+'</div>'; });
@@ -4184,6 +4189,10 @@ const srcLabel = s => { s=(s||"").trim().toLowerCase(); return s ? s.charAt(0).t
 function countBy(list, fn){ const m={}; list.forEach(r=>{ const k=fn(r); m[k]=(m[k]||0)+1; }); return Object.entries(m).sort((a,b)=>b[1]-a[1]); }
 
 // cheltuiala Google Ads (tabelul ad_spend, trimis de scriptul din cont) vs leaduri și vânzări — owner 15.12
+// + pe ce se duc banii (ad_spend_detail): campanii, grupuri de anunțuri, cuvinte cheie, ce au căutat oamenii, dispozitive
+const ADS_DIMS=[["campaign","Campanii"],["adgroup","Grupuri de anunțuri"],["keyword","Cuvinte cheie"],["search_term","Ce au căutat oamenii"],["device","Dispozitive"]];
+const ADS_DEV={MOBILE:"Telefon mobil",DESKTOP:"Calculator",TABLET:"Tabletă",CONNECTED_TV:"Televizor",OTHER:"Altele",UNKNOWN:"Necunoscut"};
+const ADS_MATCH={EXACT:"exactă",PHRASE:"expresie",BROAD:"largă"};
 function renderAds(){
   const box=$("#adsBox"); if(!box) return;
   if(AD_SPEND && AD_SPEND.error){ box.innerHTML='<div class="empty">Eroare: '+esc(AD_SPEND.error)+'</div>'; return; }
@@ -4195,31 +4204,74 @@ function renderAds(){
     box.innerHTML=`<div class="hint">${ic("info",17)}<span><b>Cheltuielile încă nu vin.</b> Scriptul „KronHaus Hub – cheltuieli” trebuie pus o singură dată în contul Google Ads (Tools → Bulk actions → Scripts). După prima rulare apar aici, pe campanii.
       ${leads.length?`<br>Până atunci: <b>${leads.length}</b> ${leads.length===1?"lead venit":"leaduri venite"} din Google Ads în perioada aleasă.`:""}</span></div>`; return;
   }
-  const C={};
-  S.forEach(x=>{ const k=x.campaign_id; const c=C[k]=C[k]||{id:k,name:"",utm:"",ft:0,eu:0,clk:0,imp:0,last:""};
-    if(x.day>=c.last){ c.last=x.day; c.name=x.campaign_name||c.name; c.utm=x.utm_campaign||c.utm; }
-    c.ft+=Number(x.cost||0); c.eu+=toEur(x.cost,x.day); c.clk+=Number(x.clicks||0); c.imp+=Number(x.impressions||0); });
-  (AD_SPEND||[]).forEach(x=>{ const c=C[x.campaign_id]; if(c && !c.utm && x.utm_campaign) c.utm=x.utm_campaign; });
-  const used=new Set();
-  Object.values(C).forEach(c=>{ c.L=leads.filter(l=>{ const k=String(l.campaign||"").trim(); return k && (k===c.id || (c.utm && k===c.utm)); });
-    c.L.forEach(l=>used.add(l.id)); c.sold=c.L.filter(l=>l._sale&&l._sale.is_sale).length; });
-  const rows=Object.values(C).filter(c=>c.ft>0||c.L.length).sort((a,b)=>b.ft-a.ft);
-  const other=leads.filter(l=>!used.has(l.id));
-  const T={ft:0,eu:0,clk:0,L:0,sold:0}; rows.forEach(c=>{ T.ft+=c.ft; T.eu+=c.eu; T.clk+=c.clk; T.L+=c.L.length; T.sold+=c.sold; });
-  T.L+=other.length; T.sold+=other.filter(l=>l._sale&&l._sale.is_sale).length;
+  const isSold = l => !!(l._sale&&l._sale.is_sale);
+  const nm={}; (AD_SPEND||[]).forEach(x=>{ if(x.campaign_name) nm[x.campaign_id]=x.campaign_name; });
+  const utmOf={}; (AD_SPEND||[]).forEach(x=>{ if(x.utm_campaign) utmOf[x.campaign_id]=x.utm_campaign; });
+  const campLeads = id => leads.filter(l=>{ const k=String(l.campaign||"").trim(); return k && (k===id || (utmOf[id] && k===utmOf[id])); });
+  // totaluri (din cheltuiala pe campanii)
+  const T={ft:0,eu:0,imp:0,clk:0,conv:0}; S.forEach(x=>{ T.ft+=Number(x.cost||0); T.eu+=toEur(x.cost,x.day); T.imp+=Number(x.impressions||0); T.clk+=Number(x.clicks||0); T.conv+=Number(x.conversions||0); });
+  const used=new Set(); Object.keys(nm).forEach(id=>campLeads(id).forEach(l=>used.add(l.id)));
+  const nL=leads.length, nS=leads.filter(isSold).length, hasConv=(AD_SPEND||[]).some(x=>Number(x.conversions||0)>0);
+  const pct=(a,b)=>b?(a*100/b).toLocaleString("ro-RO",{maximumFractionDigits:1})+"%":"—";
   const per=(v,n,e)=> n ? `${ft(Math.round(v/n))}<span class="eu">${eurFmt(e/n)}</span>` : '<span class="mut">—</span>';
+  const tile=(b,t)=>`<div><b>${b}</b><span>${t}</span></div>`;
+  const kp = `<div class="lsk l6">
+      ${tile(ft(Math.round(T.ft)), eurFmt(T.eu)+" cheltuiți")}
+      ${tile(T.clk.toLocaleString("hu-HU"), "clicuri · "+T.imp.toLocaleString("hu-HU")+" afișări · "+pct(T.clk,T.imp)+" dau click")}
+      ${tile(T.clk?ft(Math.round(T.ft/T.clk)):"—", "cost pe click"+(T.clk?" · "+eurFmt(T.eu/T.clk):""))}
+      ${tile(nL, "leaduri în Hub · "+pct(nL,T.clk)+" din clicuri")}
+      ${tile(nL?ft(Math.round(T.ft/nL)):"—", "cost pe lead"+(nL?" · "+eurFmt(T.eu/nL):""))}
+      ${tile(nS, nS?"vânzări · "+ft(Math.round(T.ft/nS))+" pe vânzare":"vânzări din reclame deocamdată")}
+    </div>`;
+
+  // tabelul pe dimensiunea aleasă
+  let R=[];
+  if(ADS_DIM==="campaign"){
+    const C={}; S.forEach(x=>{ const c=C[x.campaign_id]=C[x.campaign_id]||{label:nm[x.campaign_id]||("Campanie #"+x.campaign_id),sub:"",ft:0,eu:0,imp:0,clk:0,conv:0,id:x.campaign_id};
+      c.ft+=Number(x.cost||0); c.eu+=toEur(x.cost,x.day); c.imp+=Number(x.impressions||0); c.clk+=Number(x.clicks||0); c.conv+=Number(x.conversions||0); });
+    R=Object.values(C).map(c=>{ const L=campLeads(c.id); return {...c, L:L.length, sold:L.filter(isSold).length}; });
+    const other=leads.filter(l=>!used.has(l.id));
+    if(other.length) R.push({label:"Leaduri Google Ads fără campanie recunoscută",sub:"",ft:0,eu:0,imp:0,clk:0,conv:0,L:other.length,sold:other.filter(isSold).length,muted:true});
+  } else {
+    const D={}; AD_DET.filter(x=>x.kind===ADS_DIM && inP(x.day)).forEach(x=>{
+      const k=x.kind==="search_term"||x.kind==="device" ? x.key : x.campaign_id+"|"+x.key;
+      const d=D[k]=D[k]||{label:"",sub:"",ft:0,eu:0,imp:0,clk:0,conv:0,kw:""};
+      if(x.kind==="device") d.label=ADS_DEV[x.key]||x.key;
+      else if(x.kind==="keyword"){ const [m,g]=String(x.extra||"").split("|"); d.label=x.label||x.key; d.kw=String(x.label||"").toLowerCase().replace(/^[+"\[]+|["\]]+$/g,"").trim(); d.sub=["potrivire "+(ADS_MATCH[m]||m||"—"), g, nm[x.campaign_id]].filter(Boolean).join(" · "); }
+      else if(x.kind==="adgroup"){ d.label=x.label||x.key; d.sub=nm[x.campaign_id]||""; }
+      else { d.label=x.label||x.key; d.sub=x.extra?("grup: "+x.extra):""; }
+      d.ft+=Number(x.cost||0); d.eu+=toEur(x.cost,x.day); d.imp+=Number(x.impressions||0); d.clk+=Number(x.clicks||0); d.conv+=Number(x.conversions||0); });
+    R=Object.values(D);
+    if(ADS_DIM==="keyword") R.forEach(d=>{ const L=leads.filter(l=>String((l.utm||{}).term||"").toLowerCase().trim()===d.kw); d.L=L.length; d.sold=L.filter(isSold).length; });
+  }
+  R.sort((a,b)=>b.ft-a.ft||b.clk-a.clk||(b.L||0)-(a.L||0));
+  const withLeads = ADS_DIM==="campaign"||ADS_DIM==="keyword";
+  const noDet = ADS_DIM!=="campaign" && !AD_DET.some(x=>x.kind===ADS_DIM);
+  const shown = ADS_ALL ? R : R.slice(0,20);
+  const th = `<th>${esc((ADS_DIMS.find(x=>x[0]===ADS_DIM)||[])[1]||"")}</th><th>Cheltuit</th><th>din buget</th><th>Clicuri</th><th>Afișări</th><th>Dau click</th><th>Cost / click</th>`
+    + (hasConv?`<th>Conversii Google</th>`:"") + (withLeads?`<th>Leaduri</th><th>Cost / lead</th><th>Vânzări</th>`:"");
+  const tr = r => `<tr><td class="nm${r.muted?" mut":""}">${esc(r.label)}${r.sub?`<div class="em">${esc(r.sub)}</div>`:""}</td>
+      <td class="amt">${r.ft?ft(Math.round(r.ft))+`<span class="eu">${eurFmt(r.eu)}</span>`:"—"}</td><td>${r.ft?pct(r.ft,T.ft):"—"}</td>
+      <td>${r.clk.toLocaleString("hu-HU")}</td><td>${r.imp.toLocaleString("hu-HU")}</td><td>${pct(r.clk,r.imp)}</td><td class="amt">${per(r.ft,r.clk,r.eu)}</td>`
+    + (hasConv?`<td>${(r.conv||0).toLocaleString("ro-RO",{maximumFractionDigits:1})}</td>`:"")
+    + (withLeads?`<td>${r.L||0}</td><td class="amt">${per(r.ft,r.L,r.eu)}</td><td>${r.sold||0}</td>`:"") + `</tr>`;
   const last=(AD_SPEND||[]).reduce((m,x)=>x.updated_at>m?x.updated_at:m,"");
-  box.innerHTML = `<div class="lsk">
-      <div><b>${ft(Math.round(T.ft))}</b><span>${eurFmt(T.eu)} cheltuiți pe reclame</span></div>
-      <div><b>${T.L}</b><span>leaduri din reclame · ${T.clk.toLocaleString("hu-HU")} clicuri</span></div>
-      <div><b>${T.L?ft(Math.round(T.ft/T.L)):"—"}</b><span>cost pe lead${T.L?" · "+eurFmt(T.eu/T.L):""}</span></div>
-      <div><b>${T.sold}</b><span>${T.sold?"vânzări · "+ft(Math.round(T.ft/T.sold))+" pe vânzare":"vânzări din reclame deocamdată"}</span></div>
-    </div>
-    ${rows.length?`<table class="mtable" style="margin-top:12px"><thead><tr><th>Campanie</th><th>Cheltuit</th><th>Clicuri</th><th>Leaduri</th><th>Cost / lead</th><th>Vânzări</th><th>Cost / vânzare</th></tr></thead><tbody>
-      ${rows.map(c=>`<tr><td class="nm">${esc(c.name||("Campanie #"+c.id))}</td><td class="amt">${ft(Math.round(c.ft))}<span class="eu">${eurFmt(c.eu)}</span></td><td>${c.clk.toLocaleString("hu-HU")}</td><td>${c.L.length}</td><td class="amt">${per(c.ft,c.L.length,c.eu)}</td><td>${c.sold}</td><td class="amt">${per(c.ft,c.sold,c.eu)}</td></tr>`).join("")}
-      ${other.length?`<tr><td class="nm mut">Leaduri Google Ads fără campanie recunoscută</td><td>—</td><td>—</td><td>${other.length}</td><td>—</td><td>${other.filter(l=>l._sale&&l._sale.is_sale).length}</td><td>—</td></tr>`:""}
-    </tbody></table>`:'<div class="empty" style="padding:14px">Nicio cheltuială în perioada aleasă.</div>'}
-    <p class="cnote" style="margin-top:8px">Sume în moneda contului (Ft); € după cursul MNB din ziua fiecărei cheltuieli.${last?" Ultima actualizare din Google Ads: "+lWhen(last)+" (vine de la scriptul din contul Google Ads, din oră în oră; butonul „Actualizează” din Hub nu citește Google Ads — pentru cifre chiar acum: Google Ads → Scripts → Run).":""} Leadurile de test nu se numără.</p>`;
+  const note = {
+    campaign:"",
+    adgroup:"Grupurile de anunțuri din fiecare campanie — arată ce temă consumă bugetul.",
+    keyword:"Cuvintele cheie pe care le-ați cumpărat. Leadurile se potrivesc după cuvântul cheie trimis de Google în link (utm_term).",
+    search_term:"Ce au scris efectiv oamenii în Google când au văzut reclama. Căutările care nu au legătură cu Thermomix (ex. „eladó” la mâna a doua, alte mărci) se pot exclude ca „cuvinte negative” în Google Ads, ca să nu mai coste.",
+    device:"Pe ce aparat au văzut oamenii reclama."
+  }[ADS_DIM];
+  box.innerHTML = kp + `<div class="seg" id="adsDim" style="margin-top:12px">${ADS_DIMS.map(([k,t])=>`<button data-d="${k}" class="${k===ADS_DIM?"on":""}">${t}</button>`).join("")}</div>
+    ${note?`<p class="cnote" style="margin:8px 0 0">${esc(note)}</p>`:""}
+    ${noDet ? `<div class="hint" style="margin-top:10px">${ic("info",17)}<span>Detaliile vin după ce scriptul din Google Ads e actualizat la versiunea nouă (v2). Până atunci se vede doar împărțirea pe campanii.</span></div>`
+      : R.length ? `<div style="overflow-x:auto"><table class="mtable" style="margin-top:10px"><thead><tr>${th}</tr></thead><tbody>${shown.map(tr).join("")}</tbody></table></div>
+        ${R.length>20?`<button class="btn ghost sm" id="adsAll" style="margin-top:8px">${ADS_ALL?"Arată doar primele 20":"Arată toate ("+R.length+")"}</button>`:""}`
+      : '<div class="empty" style="padding:14px">Nimic în perioada aleasă.</div>'}
+    <p class="cnote" style="margin-top:8px">${hasConv?"":"<b>Google Ads nu măsoară conversii</b> (0 în cont), de aceea rezultatul îl luăm din leadurile din Hub. "}Sume în moneda contului (Ft); € după cursul MNB din ziua fiecărei cheltuieli.${last?" Ultima actualizare din Google Ads: "+lWhen(last)+" (vine de la scriptul din contul Google Ads, din oră în oră; butonul „Actualizează” din Hub nu citește Google Ads — pentru cifre chiar acum: Google Ads → Scripts → Run).":""} Leadurile de test nu se numără.</p>`;
+  box.querySelectorAll("#adsDim button").forEach(b=>b.onclick=()=>{ ADS_DIM=b.dataset.d; ADS_ALL=false; renderAds(); });
+  const ab=box.querySelector("#adsAll"); if(ab) ab.onclick=()=>{ ADS_ALL=!ADS_ALL; renderAds(); };
 }
 
 function renderMarketing(){
