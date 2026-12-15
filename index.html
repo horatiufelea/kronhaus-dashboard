@@ -961,7 +961,7 @@
         <div class="chart-card cc-green wide" id="leadSalesCard"><h3><i data-ic="megaphone" data-s="16"></i> Vânzări din leaduri online</h3>
           <p class="cnote" style="margin:-4px 0 10px">Leadurile din modulul Leaduri (formularele de pe site, Google, Meta). Un lead e „vândut” când telefonul lui apare la o comandă încasată — la fel ca în Leaduri, nimic bifat de mână.</p>
           <div id="leadSalesBox"><div class="empty">Se încarcă…</div></div></div>
-        <div class="chart-card cc-amber wide"><h3><i data-ic="pin" data-s="16"></i> Comenzi pe oraș</h3><div class="cbox"><canvas id="chCity"></canvas></div></div>
+        <div class="chart-card cc-amber wide"><h3><i data-ic="pin" data-s="16"></i> Thermomix-uri vândute pe oraș</h3><p class="cnote" style="margin:-4px 0 8px">Doar comenzile încasate, după orașul din adresa de facturare · primele 10 orașe</p><div class="cbox" style="height:300px"><canvas id="chCity"></canvas></div></div>
       </div>
     </div>
 
@@ -2561,7 +2561,9 @@ let MSTAT = { g:"m", m:"n" };
 // cifrele scrise deasupra coloanelor (fără plugin extern)
 const valLabels = { id:"valLabels", afterDatasetsDraw(ch, a, o){ const {ctx}=ch; ctx.save(); ctx.font="600 11px "+C_FONT; ctx.textAlign="center"; ctx.textBaseline="bottom";
   ch.data.datasets.forEach((ds,i)=>{ const meta=ch.getDatasetMeta(i); if(meta.hidden) return;
-    meta.data.forEach((bar,j)=>{ const v=ds.data[j]; if(!v) return; ctx.fillStyle=i===ch.data.datasets.length-1?"#00653E":"#78716C"; ctx.fillText((o.fmt||String)(v), bar.x, bar.y-3); }); });
+    meta.data.forEach((bar,j)=>{ const v=ds.data[j]; if(!v) return; ctx.fillStyle=i===ch.data.datasets.length-1?"#00653E":"#78716C";
+      if(ch.options.indexAxis==="y"){ ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillText((o.fmt||String)(v), bar.x+5, bar.y); }
+      else { ctx.textAlign="center"; ctx.textBaseline="bottom"; ctx.fillText((o.fmt||String)(v), bar.x, bar.y-3); } }); });
   ctx.restore(); } };
 function periodsOf(real, g){
   const key = d => { const y=d.slice(0,4), m=+d.slice(5,7); return g==="y" ? y : g==="q" ? y+"-Q"+Math.ceil(m/3) : d.slice(0,7); };
@@ -2710,11 +2712,13 @@ function buildStats(){
   buildLeadSales();
 
   // 4) Comenzi pe oraș (reale), top 8
-  const byCity={}; real.forEach(r=>{ const c=(r.inv_city&&r.inv_city.trim())||"—"; byCity[c]=(byCity[c]||0)+1; });
-  const cities=Object.entries(byCity).sort((a,b)=>b[1]-a[1]).slice(0,8);
-  if(cctx("chCity")) CH.city=new Chart(cctx("chCity"),{type:"bar",
-    data:{labels:cities.map(c=>c[0]),datasets:[{data:cities.map(c=>c[1]),backgroundColor:C_GREEN,borderRadius:4,barThickness:22}]},
-    options:optHbar()});
+  const byCity={}; real.filter(r=>r.is_confirmed_sale).forEach(r=>{ const c=(r.inv_city&&r.inv_city.trim())||"—"; byCity[c]=(byCity[c]||0)+1; });
+  const cities=Object.entries(byCity).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  if(cctx("chCity")){ const o=optHbar(); o.plugins.valLabels={fmt:v=>String(v)}; o.layout={padding:{right:22}};
+    o.plugins.tooltip={callbacks:{label:c=>" "+c.raw+(c.raw===1?" Thermomix vândut (încasat)":" Thermomix-uri vândute (încasate)")}};
+    CH.city=new Chart(cctx("chCity"),{type:"bar", plugins:[valLabels],
+      data:{labels:cities.map(c=>c[0]),datasets:[{data:cities.map(c=>c[1]),backgroundColor:C_GREEN,borderRadius:4,barThickness:20}]},
+      options:o}); }
 }
 
 
