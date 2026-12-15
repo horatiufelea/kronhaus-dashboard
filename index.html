@@ -961,7 +961,7 @@
         <div class="chart-card cc-green wide" id="leadSalesCard"><h3><i data-ic="megaphone" data-s="16"></i> Vânzări din leaduri online</h3>
           <p class="cnote" style="margin:-4px 0 10px">Leadurile din modulul Leaduri (formularele de pe site, Google, Meta). Un lead e „vândut” când telefonul lui apare la o comandă încasată — la fel ca în Leaduri, nimic bifat de mână.</p>
           <div id="leadSalesBox"><div class="empty">Se încarcă…</div></div></div>
-        <div class="chart-card cc-amber wide"><h3><i data-ic="pin" data-s="16"></i> Thermomix-uri vândute pe oraș</h3><p class="cnote" style="margin:-4px 0 8px">Doar comenzile încasate, după orașul din adresa de facturare · primele 10 orașe</p><div class="cbox" style="height:300px"><canvas id="chCity"></canvas></div></div>
+        <div class="chart-card cc-amber wide"><h3><i data-ic="pin" data-s="16"></i> Thermomix-uri vândute pe oraș</h3><p class="cnote" style="margin:-4px 0 8px">Doar comenzile încasate, după orașul din adresa de facturare (Budapesta adunată, cartierele în detaliu la mouse) · primele 10 orașe</p><div class="cbox" style="height:300px"><canvas id="chCity"></canvas></div></div>
       </div>
     </div>
 
@@ -2712,10 +2712,14 @@ function buildStats(){
   buildLeadSales();
 
   // 4) Comenzi pe oraș (reale), top 8
-  const byCity={}; real.filter(r=>r.is_confirmed_sale).forEach(r=>{ const c=(r.inv_city&&r.inv_city.trim())||"—"; byCity[c]=(byCity[c]||0)+1; });
+  // Budapesta = un singur oraș (cartierele „Budapest, XI.” etc. se adună; în tooltip se văd pe cartiere)
+  const byCity={}, bpDist={}; real.filter(r=>r.is_confirmed_sale).forEach(r=>{ let c=(r.inv_city&&r.inv_city.trim())||"—";
+    if(/^budapest/i.test(c)){ const d=c.replace(/^budapest[\s,]*/i,"").trim()||"fără cartier"; bpDist[d]=(bpDist[d]||0)+1; c="Budapest"; }
+    byCity[c]=(byCity[c]||0)+1; });
   const cities=Object.entries(byCity).sort((a,b)=>b[1]-a[1]).slice(0,10);
   if(cctx("chCity")){ const o=optHbar(); o.plugins.valLabels={fmt:v=>String(v)}; o.layout={padding:{right:22}};
-    o.plugins.tooltip={callbacks:{label:c=>" "+c.raw+(c.raw===1?" Thermomix vândut (încasat)":" Thermomix-uri vândute (încasate)")}};
+    o.plugins.tooltip={callbacks:{label:c=>" "+c.raw+(c.raw===1?" Thermomix vândut (încasat)":" Thermomix-uri vândute (încasate)"),
+      afterLabel:c=>c.label==="Budapest" ? Object.entries(bpDist).sort((a,b)=>b[1]-a[1]).map(([d,n])=>"   "+d+": "+n).join("\n") : ""}};
     CH.city=new Chart(cctx("chCity"),{type:"bar", plugins:[valLabels],
       data:{labels:cities.map(c=>c[0]),datasets:[{data:cities.map(c=>c[1]),backgroundColor:C_GREEN,borderRadius:4,barThickness:20}]},
       options:o}); }
