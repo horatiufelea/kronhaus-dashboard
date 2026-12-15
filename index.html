@@ -606,6 +606,8 @@
   .kpi .vat i{font-style:normal;text-align:right;white-space:nowrap;font-size:12px;color:var(--muted)} .kpi .vat i.tot{color:var(--ink);font-weight:600;border-top:1px solid var(--line);padding-top:3px;margin-top:1px}
   .kpi .vat .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:1px;color:var(--ink)} .kpi .vat b.tot{color:var(--kc);font-size:15px}
   .kpi .e.old{color:#c2410c}
+  .lsk{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px} .lsk>div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#FAFAF9}
+  .lsk b{display:block;font-size:22px;color:#00653E;line-height:1.2} .lsk span{font-size:12px;color:var(--muted)} @media (max-width:900px){ .lsk{grid-template-columns:1fr 1fr} }
   .mtool{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
   .mtbl{width:100%;margin-top:14px;font-size:13px} .mtbl th{white-space:nowrap} .mtbl td.r,.mtbl th.r{text-align:right}
   .mtbl tfoot td{font-weight:700;border-top:2px solid var(--line)} .mtbl .dsub{font-size:11.5px;color:var(--muted)}
@@ -965,6 +967,9 @@
           </div>
           <div class="cbox" style="height:280px"><canvas id="chMonthly"></canvas></div>
           <div id="monthlyTbl"></div></div>
+        <div class="chart-card cc-green wide" id="leadSalesCard"><h3><i data-ic="megaphone" data-s="16"></i> Vânzări din leaduri online</h3>
+          <p class="cnote" style="margin:-4px 0 10px">Leadurile din modulul Leaduri (formularele de pe site, Google, Meta). Un lead e „vândut” când telefonul lui apare la o comandă încasată — la fel ca în Leaduri, nimic bifat de mână.</p>
+          <div id="leadSalesBox"><div class="empty">Se încarcă…</div></div></div>
       </div>
     </div>
 
@@ -2559,14 +2564,14 @@ const valLabels = { id:"valLabels", afterDatasetsDraw(ch, a, o){ const {ctx}=ch;
   ctx.restore(); } };
 function periodsOf(real, g){
   const key = d => { const y=d.slice(0,4), m=+d.slice(5,7); return g==="y" ? y : g==="q" ? y+"-Q"+Math.ceil(m/3) : d.slice(0,7); };
-  const by={}; real.forEach(r=>{ if(!r.order_day) return; const k=key(String(r.order_day)); const o=by[k]=by[k]||{n:0,c:0,ft:0,eu:0,nft:0,neu:0};
-    const v=Number(r.sum_gross||0), e=toEur(v, r.order_day); o.n++; o.nft+=v; o.neu+=e; if(r.is_confirmed_sale){ o.c++; o.ft+=v; o.eu+=e; } });
+  const by={}; real.forEach(r=>{ if(!r.order_day) return; const k=key(String(r.order_day)); const o=by[k]=by[k]||{n:0,c:0,ft:0,eu:0,nft:0,neu:0,ld:0};
+    const v=Number(r.sum_gross||0), e=toEur(v, r.order_day); o.n++; o.nft+=v; o.neu+=e; if(r.is_confirmed_sale){ o.c++; o.ft+=v; o.eu+=e; if(LEAD_ORDERS[r.key]) o.ld++; } });
   const ks=Object.keys(by).sort(); if(!ks.length) return [];
   // perioadele fără comenzi apar și ele (cu 0), ca să se vadă golurile
   const all=[]; let [y,x]= g==="y" ? [+ks[0],0] : g==="q" ? [+ks[0].slice(0,4), +ks[0].slice(-1)] : [+ks[0].slice(0,4), +ks[0].slice(5,7)];
   const last=ks[ks.length-1];
   for(let i=0;i<500;i++){ const k = g==="y" ? String(y) : g==="q" ? y+"-Q"+x : y+"-"+String(x).padStart(2,"0");
-    all.push({k, ...(by[k]||{n:0,c:0,ft:0,eu:0,nft:0,neu:0})}); if(k===last) break;
+    all.push({k, ...(by[k]||{n:0,c:0,ft:0,eu:0,nft:0,neu:0,ld:0})}); if(k===last) break;
     if(g==="y") y++; else if(g==="q"){ x++; if(x>4){x=1;y++;} } else { x++; if(x>12){x=1;y++;} } }
   return all;
 }
@@ -2599,16 +2604,59 @@ function buildMonthly(){
   const rows=P.map((p,i)=>{ const prev=P[i-1]; const d = prev ? p.c-prev.c : null, dp = prev ? pct(p.c, prev.c) : null;
     const cmp = !prev ? '<span class="dsub">—</span>' : d===0 ? '<span class="dsub">la fel</span>' :
       `<span class="${d>0?'up':'dn'}">${d>0?"▲ +":"▼ "}${d} buc.${dp!==null?` (${dp>0?"+":""}${dp}%)`:""}</span>`;
-    return `<tr class="${p.k===nowK?'cur':''}"><td><b>${periodLabel(p.k,g,true)}</b></td><td class="r">${p.n}</td><td class="r"><b>${p.c}</b></td>
+    return `<tr class="${p.k===nowK?'cur':''}"><td><b>${periodLabel(p.k,g,true)}</b></td><td class="r">${p.n}</td><td class="r"><b>${p.c}</b></td><td class="r">${p.ld||"—"}</td>
       <td class="r">${p.n?Math.round(p.c*100/p.n)+"%":"—"}</td><td class="r">${ft(p.ft)}<div class="dsub">${eurFmt(p.eu)}</div></td>
       <td class="r">${cmp}</td></tr>`; }).reverse().join("");
-  const T=P.reduce((t,p)=>({n:t.n+p.n,c:t.c+p.c,ft:t.ft+p.ft,eu:t.eu+p.eu}),{n:0,c:0,ft:0,eu:0});
-  $("#monthlyTbl").innerHTML = P.length ? `<div class="tscroll"><table class="items mtbl"><thead><tr><th>Perioada</th><th class="r">Comenzi</th><th class="r">Thermomix-uri încasate</th><th class="r">% încasate</th><th class="r">Bani încasați</th><th class="r">Față de ${unit} anterio${g==="m"?"ară":"r"}</th></tr></thead>
-    <tbody>${rows}</tbody><tfoot><tr><td>Total</td><td class="r">${T.n}</td><td class="r">${T.c}</td><td class="r">${T.n?Math.round(T.c*100/T.n)+"%":"—"}</td><td class="r">${ft(T.ft)}<div class="dsub">${eurFmt(T.eu)}</div></td><td></td></tr></tfoot></table></div>` : '<div class="empty">Nicio comandă încă.</div>';
+  const T=P.reduce((t,p)=>({n:t.n+p.n,c:t.c+p.c,ft:t.ft+p.ft,eu:t.eu+p.eu,ld:t.ld+p.ld}),{n:0,c:0,ft:0,eu:0,ld:0});
+  $("#monthlyTbl").innerHTML = P.length ? `<div class="tscroll"><table class="items mtbl"><thead><tr><th>Perioada</th><th class="r">Comenzi</th><th class="r">Thermomix-uri încasate</th><th class="r">din leaduri</th><th class="r">% încasate</th><th class="r">Bani încasați</th><th class="r">Față de ${unit} anterio${g==="m"?"ară":"r"}</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td>Total</td><td class="r">${T.n}</td><td class="r">${T.c}</td><td class="r">${T.ld||"—"}</td><td class="r">${T.n?Math.round(T.c*100/T.n)+"%":"—"}</td><td class="r">${ft(T.ft)}<div class="dsub">${eurFmt(T.eu)}</div></td><td></td></tr></tfoot></table></div>` : '<div class="empty">Nicio comandă încă.</div>';
 }
 document.addEventListener("click", e=>{ const b=e.target.closest("#mGran button, #mMet button"); if(!b) return;
   const seg=b.parentElement; seg.querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b));
   if(b.dataset.g) MSTAT.g=b.dataset.g; if(b.dataset.m) MSTAT.m=b.dataset.m; buildMonthly(); });
+/* ===== Vânzări din leaduri online (aceeași regulă ca în modulul Leaduri: v_lead_sale) ===== */
+let STAT_LEADS = null, STAT_LEADS_AT = 0;
+async function loadStatLeads(){
+  if(STAT_LEADS && Date.now()-STAT_LEADS_AT < 120000) return STAT_LEADS;
+  const [a,b] = await Promise.all([
+    sb.from("leads").select("id,source,created_at,utm,external_id,form").limit(5000),
+    sb.from("v_lead_sale").select("lead_id,is_sale,matched_order_key,matched_order_day") ]);
+  if(a.error) throw a.error;
+  const sale={}; ((b&&!b.error&&b.data)||[]).forEach(x=>sale[x.lead_id]=x);
+  STAT_LEADS = (a.data||[]).filter(l=>l.form!=="newsletter").map(l=>({ ...l, _sale: sale[l.id]||null }));
+  STAT_LEADS_AT = Date.now(); return STAT_LEADS;
+}
+// comenzile încasate care au venit dintr-un lead (cheia comenzii → leadul)
+let LEAD_ORDERS = {};
+async function buildLeadSales(){
+  const box=$("#leadSalesBox"); if(!box) return;
+  let L; try{ L = await loadStatLeads(); }catch(e){ box.innerHTML='<div class="empty">Leadurile nu s-au putut citi: '+esc(e.message||e)+'</div>'; return; }
+  const byKey={}; ROWS.forEach(r=>byKey[r.key]=r);
+  LEAD_ORDERS={}; L.forEach(l=>{ const s=l._sale; if(s&&s.is_sale&&s.matched_order_key) LEAD_ORDERS[s.matched_order_key]=l; });
+  const sold=L.filter(l=>l._sale&&l._sale.is_sale);
+  const orders=Object.keys(LEAD_ORDERS).map(k=>byKey[k]).filter(Boolean);
+  const sumFt=orders.reduce((t,r)=>t+Number(r.sum_gross||0),0), sumEu=orders.reduce((t,r)=>t+toEur(r.sum_gross, r.order_day),0);
+  const paidAll=ROWS.filter(r=>r.is_real&&r.is_confirmed_sale).length;
+  const first=L.reduce((m,l)=>!m||l.created_at<m?l.created_at:m,"");
+  // pe origine (ca „Origine” din fereastra leadului: Org / Ads Google / Ads Facebook …)
+  const by={}; L.forEach(l=>{ const k=lOrigin(l); const o=by[k]=by[k]||{n:0,s:0,ft:0,eu:0}; o.n++;
+    if(l._sale&&l._sale.is_sale){ o.s++; const r=byKey[l._sale.matched_order_key]; if(r){ o.ft+=Number(r.sum_gross||0); o.eu+=toEur(r.sum_gross, r.order_day); } } });
+  const lbl=k=>k==="Org"?"Organic (fără reclamă)":k;
+  const rows=Object.entries(by).sort((a,b)=>b[1].s-a[1].s||b[1].n-a[1].n);
+  const conv=(s,n)=>n?Math.round(s*100/n)+"%":"—";
+  box.innerHTML = !L.length ? '<div class="empty">Niciun lead încă.</div>' : `
+    <div class="lsk">
+      <div><b>${L.length}</b><span>leaduri primite${first?" din "+fmtD(first.slice(0,10)):""}</span></div>
+      <div><b>${sold.length}</b><span>vândute (Thermomix încasat)</span></div>
+      <div><b>${conv(sold.length,L.length)}</b><span>din leaduri devin vânzare</span></div>
+      <div><b>${ft(sumFt)}</b><span>${eurFmt(sumEu)} · ${sold.length} din ${paidAll} Thermomix-uri încasate</span></div>
+    </div>
+    <div class="tscroll"><table class="items mtbl"><thead><tr><th>De unde a venit leadul</th><th class="r">Leaduri</th><th class="r">Vândute</th><th class="r">Conversie</th><th class="r">Bani încasați</th></tr></thead>
+    <tbody>${rows.map(([k,o])=>`<tr><td><b>${esc(lbl(k))}</b></td><td class="r">${o.n}</td><td class="r"><b>${o.s}</b></td><td class="r">${conv(o.s,o.n)}</td><td class="r">${o.s?ft(o.ft)+'<div class="dsub">'+eurFmt(o.eu)+'</div>':'—'}</td></tr>`).join("")}</tbody></table></div>
+    ${orders.length?`<p class="cnote" style="margin-top:10px">Comenzile venite din leaduri: ${orders.sort((a,b)=>String(b.order_day).localeCompare(String(a.order_day))).map(r=>`<a href="#" data-lo="${esc(r.key)}">#${esc(r.key)}</a> (${fmtD(r.order_day)}, lead din ${fmtD(String(LEAD_ORDERS[r.key].created_at).slice(0,10))})`).join(" · ")}</p>`:""}`;
+  box.querySelectorAll("[data-lo]").forEach(a=>a.onclick=e=>{ e.preventDefault(); openDetail(a.dataset.lo); });
+  buildMonthly();   // coloana „din leaduri” din tabelul pe perioade
+}
 function buildStats(){
   if(typeof Chart==="undefined"){ return; }
   destroyCharts();
@@ -2659,6 +2707,7 @@ function buildStats(){
     options:optVbar()});
 
   buildMonthly();
+  buildLeadSales();
 
   // 4) Comenzi pe oraș (reale), top 8
   const byCity={}; real.forEach(r=>{ const c=(r.inv_city&&r.inv_city.trim())||"—"; byCity[c]=(byCity[c]||0)+1; });
