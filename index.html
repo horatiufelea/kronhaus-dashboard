@@ -606,6 +606,7 @@
   .kpi .vat i{font-style:normal;text-align:right;white-space:nowrap;font-size:12px;color:var(--muted)} .kpi .vat i.tot{color:var(--ink);font-weight:600;border-top:1px solid var(--line);padding-top:3px;margin-top:1px}
   .kpi .vat .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:1px;color:var(--ink)} .kpi .vat b.tot{color:var(--kc);font-size:15px}
   .kpi .e.old{color:#c2410c}
+  .mdates{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)} .mdates input{width:auto;padding:5px 8px;font-size:13px;margin-left:4px}
   .lsk{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px} .lsk>div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#FAFAF9}
   .mtable .mut,.mtable .nm.mut{color:var(--muted);font-weight:400} .lsk.l6{grid-template-columns:repeat(6,1fr)} @media (max-width:1200px){ .lsk.l6{grid-template-columns:repeat(3,1fr)} }
   #adsBox .mtable .em{font-size:11.5px;color:var(--muted);font-weight:400;margin-top:2px} #adsBox .seg button{font-size:12.5px}
@@ -1003,9 +1004,12 @@
     <div class="toolbar">
       <div class="seg" id="segPeriod">
         <button data-p="all" class="on">Tot</button>
-        <button data-p="30">Ultimele 30 zile</button>
         <button data-p="month">Luna aceasta</button>
+        <button data-p="prev">Luna trecută</button>
+        <button data-p="30">Ultimele 30 zile</button>
+        <button data-p="7">Ultimele 7 zile</button>
       </div>
+      <div class="mdates"><label>De la <input type="date" id="mFrom"></label><label>până la <input type="date" id="mTo"></label></div>
     </div>
     <div class="kpis tiles" id="mKpis"></div>
     <div id="mHint"></div>
@@ -4189,6 +4193,8 @@ function openTask(t, preset){
 }
 
 /* ===================== MARKETING ===================== */
+let MFROM="", MTO="";   // perioada din Marketing ("" = fără limită) — presetări + date alese de mână (owner 15.12)
+const mInP = d => !!d && (!MFROM || d>=MFROM) && (!MTO || d<=MTO);
 let MKT_DETAIL=null, MPERIOD="all", MCH={}, AD_SPEND=null, AD_DET=[], ADS_DIM="campaign", ADS_ALL=false, ADS_PLAT="google_ads", META_DIM="campaign";
 async function sbAll(table, cols, order){
   const out=[]; for(let i=0;i<100000;i+=1000){ const r=await sb.from(table).select(cols).order(order).range(i,i+999);
@@ -4212,13 +4218,9 @@ async function loadMarketing(force){
 function mLeadOf(){ const m={}; (STAT_LEADS||[]).forEach(l=>{ const s=l._sale; if(s&&s.is_sale&&s.matched_order_key&&!m[s.matched_order_key]) m[s.matched_order_key]=l; }); return m; }
 const mLeadSrc = l => "Lead "+(lIsMeta(l) ? (l.source==="instagram"?"Instagram":"Facebook") : (L_SRC[lShowSrc(l)]||l.source||"site"));
 function mRows(){
-  const now=new Date(); const from30=new Date(now.getTime()-30*864e5).toISOString().slice(0,10);
-  const mStart=todayISO().slice(0,7)+"-01";
   const LO=mLeadOf();
   return ROWS.filter(r=>r.is_real).filter(r=>{
-    if(MPERIOD==="30") return r.order_day && r.order_day>=from30;
-    if(MPERIOD==="month") return r.order_day && r.order_day>=mStart;
-    return true;
+    return (!MFROM && !MTO) || mInP(r.order_day);
   }).map(r=>({ ...r, ...(MKT_DETAIL[r.key]||{}), _lead: LO[r.key]||null }));
 }
 const srcLabel = s => { s=(s||"").trim().toLowerCase(); return s ? s.charAt(0).toUpperCase()+s.slice(1) : "Direct / necunoscut"; };
@@ -4237,8 +4239,7 @@ function renderAds(){
     ? "Cheltuiala vine din raportul Meta Ads Manager (contul Thermomix_HUN). Leadurile = formularele Meta și formularele de pe site venite din reclamele Facebook/Instagram; vânzare = telefonul leadului apare la o comandă încasată."
     : "Cheltuiala vine automat din contul Google Ads (din oră în oră). Leadurile = formularele de pe site venite din reclamă; vânzare = telefonul leadului apare la o comandă încasată.";
   if(ADS_PLAT==="meta") return renderMetaAds(box);
-  const from30=new Date(Date.now()-30*864e5).toISOString().slice(0,10), mStart=todayISO().slice(0,7)+"-01";
-  const inP = d => !d ? false : MPERIOD==="30" ? d>=from30 : MPERIOD==="month" ? d>=mStart : true;
+  const inP = mInP;
   const S=(AD_SPEND||[]).filter(x=>x.platform==="google_ads" && inP(x.day));
   const GS=(AD_SPEND||[]).filter(x=>x.platform==="google_ads");
   const leads=(STAT_LEADS||[]).filter(l=>l.source==="google_ads" && inP(String(l.created_at||"").slice(0,10)));
@@ -4320,8 +4321,7 @@ function renderAds(){
 const META_DIMS=[["campaign","Campanii"],["adset","Seturi de anunțuri"],["ad","Reclame"]];
 const mNorm = v => String(v||"").trim().toLowerCase().replace(/\s+/g," ");
 function renderMetaAds(box){
-  const from30=new Date(Date.now()-30*864e5).toISOString().slice(0,10), mStart=todayISO().slice(0,7)+"-01";
-  const inP = d => !d ? false : MPERIOD==="30" ? d>=from30 : MPERIOD==="month" ? d>=mStart : true;
+  const inP = mInP;
   const ALL=(AD_SPEND||[]).filter(x=>x.platform==="meta"), S=ALL.filter(x=>inP(x.day));
   // dacă reclamele n-au putut fi legate de o campanie, rămân sub „(campanie necunoscută)”
   const leads=(STAT_LEADS||[]).filter(l=>(l.source==="facebook"||l.source==="instagram") && inP(String(l.created_at||"").slice(0,10)));
@@ -4474,18 +4474,23 @@ async function metaImport(files){
 function renderMarketing(){
   renderAds();
   const L = mRows();
-  const conf = L.filter(r=>r.is_confirmed_sale);
-  const rev = conf.reduce((s,r)=>s+Number(r.sum_gross||0),0);
-  const avg = L.length ? L.reduce((s,r)=>s+Number(r.sum_gross||0),0)/L.length : 0;
-  const avgE = L.length ? L.reduce((s,r)=>s+toEur(r.sum_gross, r.order_day),0)/L.length : 0;
-  const nUtm = L.filter(r=>r.utm_source||r.utm_campaign||r.coupon).length, nLead = L.filter(r=>r._lead).length;
   const tracked = L.filter(r=>r._lead||r.utm_source||r.utm_campaign||r.coupon).length;
-  const conv = L.length ? Math.round(conf.length*100/L.length) : 0;
+  // KPI de marketing (owner 15.12): cheltuit, leaduri, cost pe lead, vânzări din reclame, bani aduși — totul în perioada aleasă
+  const SP=(AD_SPEND&&!AD_SPEND.error?AD_SPEND:[]).filter(x=>mInP(x.day));
+  const spG=SP.filter(x=>x.platform==="google_ads").reduce((t,x)=>t+Number(x.cost||0),0), spM=SP.filter(x=>x.platform==="meta").reduce((t,x)=>t+Number(x.cost||0),0);
+  const spE=SP.reduce((t,x)=>t+toEur(x.cost,x.day),0), sp=spG+spM;
+  const LD=(STAT_LEADS||[]).filter(l=>mInP(String(l.created_at||"").slice(0,10)));
+  const AD=LD.filter(l=>lOrigin(l).startsWith("Ads")), sold=AD.filter(l=>l._sale&&l._sale.is_sale);
+  const byKey={}; ROWS.forEach(r=>byKey[r.key]=r);
+  const rev=sold.reduce((t,l)=>t+Number((byKey[l._sale.matched_order_key]||{}).sum_gross||0),0);
+  const revE=sold.reduce((t,l)=>{ const o=byKey[l._sale.matched_order_key]; return t+(o?toEur(o.sum_gross,o.order_day):0); },0);
+  const soldAll=LD.filter(l=>l._sale&&l._sale.is_sale).length;
+  const pc=(a,b)=>b?Math.round(a*100/b):0, wait=STAT_LEADS===null;
   $("#mKpis").innerHTML = [
-    {n:L.length, l:"Comenzi Thermomix", e:"", c:"k-blue", i:"receipt"},
-    {n:conv+"%", l:"Comenzi încasate", e:conf.length+" din "+L.length, c:"k-green", i:"check", bar:conv},
-    {n:ft(Math.round(avg)), l:"Valoare medie comandă", e:eurFmt(avgE), c:"k-purple", i:"euro"},
-    {n:(L.length?Math.round(tracked*100/L.length):0)+"%", l:"Cu sursă cunoscută", e:tracked+" din "+L.length+" comenzi · "+nLead+" din leaduri"+(nUtm?" · "+nUtm+" cu UTM / cupon":""), c:"k-amber", i:"megaphone", bar:(L.length?Math.round(tracked*100/L.length):0)},
+    {n:ft(Math.round(sp)), l:"Cheltuit pe reclame", e:(sp?eurFmt(spE)+" · ":"")+"Google "+ft(Math.round(spG))+" · Meta "+ft(Math.round(spM)), c:"k-blue", i:"euro"},
+    {n:wait?"…":LD.length, l:"Leaduri", e:wait?"":AD.length+" din reclame"+(AD.length&&sp?" · "+ft(Math.round(sp/AD.length))+" pe lead":"")+" · "+(LD.length-AD.length)+" organice", c:"k-green", i:"inbox"},
+    {n:wait?"…":sold.length, l:"Vânzări din reclame", e:wait?"":(sold.length&&sp?ft(Math.round(sp/sold.length))+" pe vânzare · ":"")+pc(sold.length,AD.length)+"% din leadurile din reclame"+(soldAll>sold.length?" · "+(soldAll-sold.length)+" din leaduri organice":""), c:"k-purple", i:"check", bar:pc(sold.length,AD.length)},
+    {n:ft(Math.round(rev)), l:"Bani aduși de reclame", e:(rev?eurFmt(revE)+" · ":"")+(sp?"fiecare 1 Ft cheltuit a adus "+(rev/sp).toLocaleString("ro-RO",{maximumFractionDigits:1})+" Ft":"fără cheltuieli în perioadă"), c:"k-amber", i:"megaphone"},
   ].map(k=>`<div class="kpi ${k.c}"><div class="n">${k.n}</div><div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
 
   $("#mHint").innerHTML = (L.length && !tracked) ? `<div class="hint">${ic("info",17)}<span>
@@ -4510,8 +4515,18 @@ function renderMarketing(){
 
 function buildMarketingCharts(){ Object.values(MCH).forEach(c=>{try{c&&c.destroy();}catch(e){}}); MCH={}; }
 
-$("#segPeriod").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return;
-  MPERIOD=b.dataset.p; $("#segPeriod").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); renderMarketing(); });
+function mSetPeriod(p){
+  const t=todayISO(), dd=n=>dstr(dnum(t)-n);
+  const [y,m]=t.split("-").map(Number), pm=m===1?[y-1,12]:[y,m-1];
+  const R={ all:["",""], month:[t.slice(0,7)+"-01", t], prev:[pm[0]+"-"+String(pm[1]).padStart(2,"0")+"-01", dstr(dnum(t.slice(0,7)+"-01")-1)], "30":[dd(29), t], "7":[dd(6), t] }[p];
+  if(R){ MPERIOD=p; [MFROM,MTO]=R; } else MPERIOD="custom";
+  $("#mFrom").value=MFROM; $("#mTo").value=MTO;
+  $("#segPeriod").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.p===MPERIOD));
+  renderMarketing();
+}
+$("#segPeriod").addEventListener("click", e=>{ const b=e.target.closest("button"); if(b) mSetPeriod(b.dataset.p); });
+["#mFrom","#mTo"].forEach(id=>$(id).addEventListener("change",()=>{ MFROM=$("#mFrom").value; MTO=$("#mTo").value;
+  if(MFROM && MTO && MTO<MFROM){ [MFROM,MTO]=[MTO,MFROM]; } mSetPeriod("custom"); }));
 
 /* ---- generator UTM ---- */
 function buildUtm(){
