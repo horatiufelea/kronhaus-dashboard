@@ -600,7 +600,7 @@
 
   /* ---- culoare: KPI pe plăci, categorii, carduri ---- */
   .kpis.tiles{background:none;border:0;box-shadow:none;gap:12px;overflow:visible}
-  #iKpis{grid-template-columns:repeat(5,1fr)}
+  #iKpis, #kpis{grid-template-columns:repeat(5,1fr)}
   .kpi .vat{order:2;margin-top:6px;display:grid;grid-template-columns:auto 1fr;column-gap:10px;row-gap:2px;font-size:13px}
   .kpi .vat span{color:var(--muted)} .kpi .vat b{text-align:right;font-weight:600;white-space:nowrap}
   .kpi .vat .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:1px;color:var(--ink)} .kpi .vat b.tot{color:var(--kc);font-size:15px}
@@ -643,7 +643,7 @@
   .adnums > div.adtot{background:#00653E;border-color:#00653E}
   .adnums > div.adtot b, .adnums > div.adtot span, .adnums > div.adtot em{color:#fff}
   .adnums > div.adtot em{opacity:.85}
-  @media (max-width:900px){ .kpis.tiles, #iKpis{grid-template-columns:1fr 1fr} }
+  @media (max-width:900px){ .kpis.tiles, #iKpis, #kpis{grid-template-columns:1fr 1fr} }
 
   /* ---- paletă doar verde (suprascrie culorile de mai sus) ---- */
   .kpis.tiles .kpi{--kc:#00653E;--kb:#CFE6D8}
@@ -1385,18 +1385,29 @@ function badges(r){
   b.push(`<span class="badge ${r.transfer_confirmed?'on':''}">Transfer</span>`);
   return '<div class="badges">'+b.join("")+'</div>';
 }
+// căsuța „Curs EUR” din rândul de indicatori (Comenzi și Facturi)
+function rateKpi(){
+  const old = RATE_DAY && Math.floor((Date.now()-new Date(RATE_DAY+"T12:00:00"))/864e5) > 4;
+  return {n:EUR.toLocaleString("hu-HU",{minimumFractionDigits:2,maximumFractionDigits:2})+" Ft", l:"Curs EUR (1 €)", i:"euro", t: RATE_TIP, eOld: !RATE_DAY || old,
+    e: RATE_DAY ? "MNB · curs din "+new Date(RATE_DAY+"T12:00:00").toLocaleDateString("ro-RO",{day:"2-digit",month:"2-digit",year:"numeric"}) : "curs aproximativ"};
+}
+// sumă pe 3 rânduri: fără TVA / TVA de plată / total cu TVA
+const vatBox = (n,a,b,totLbl) => `<div class="vat"><span>Fără TVA</span><b>${ft(n)}</b><span>TVA de plată</span><b>${ft(a)}</b><span class="tot">${totLbl}</span><b class="tot">${ft(b)}</b></div>`;
 function kpis(list){
   const real = ROWS.filter(r=>r.is_real);
   const conf = real.filter(r=>r.is_confirmed_sale);
   const rev = conf.reduce((s,r)=>s+Number(r.sum_gross||0),0);
   const revE = conf.reduce((s,r)=>s+toEur(r.sum_gross, r.order_day),0);
+  const revN = conf.reduce((s,r)=>s+Math.round(Number(r.sum_gross||0)*100/127),0);   // TVA 27% (Ungaria)
   const pend = real.length-conf.length;
   const html = [
     {c:"k-blue", i:"receipt", n:real.length, l:"Comenzi Thermomix", e:(()=>{ const c=k=>real.filter(r=>payKind(r)===k).length; const parts=[]; if(c("transfer")) parts.push(c("transfer")+" transfer"); if(c("card")) parts.push(c("card")+" card"); const o=real.length-c("transfer")-c("card"); if(o) parts.push(o+" altele"); return parts.join(" · "); })()},
     {n:conf.length, l:"Vândute și încasate", e:real.length?Math.round(conf.length*100/real.length)+"% din comenzi":"", c:"k-green", i:"check", bar:real.length?Math.round(conf.length*100/real.length):0},
-    {n:ft(rev), l:"Bani încasați", e:eurFmt(revE), c:"k-purple", i:"euro"},
+    {vat:vatBox(revN, rev-revN, rev, "Total încasat"), l:"Bani încasați", e:eurFmt(revE), c:"k-purple", i:"euro",
+     t:"Suma comenzilor încasate. Partea fără TVA și TVA-ul sunt calculate cu cota de 27% din Ungaria, aceeași ca pe facturile Thermomix."},
     {n:pend, l:"Încă neîncasate", e:pend?"de urmărit plata":"toate sunt încasate ✓", c:pend?"k-amber":"k-green", i:"clock"},
-  ].map(k=>`<div class="kpi ${k.c}"><div class="n">${k.n}</div><div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
+    {...rateKpi(), c:"k-blue"},
+  ].map(k=>`<div class="kpi ${k.c}"${k.t?` title="${esc(k.t)}"`:''}>${k.vat||`<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
   $("#kpis").innerHTML=html;
 }
 /* ===================== VERIFICARE PLATFORME (UNAS · plată · Számlázz) ===================== */
@@ -1837,7 +1848,6 @@ function renderInvoices(){
   // o anulare = 2 documente în Számlázz (factura stornată + factura storno cu minus) → se numără o singură dată
   const nAnul = Math.max(inYear.filter(x=>invState(x).k==="stornoed").length, inYear.filter(x=>invState(x).k==="storno").length);
   const sumN = inYear.reduce((s,x)=>s+Number(x.netto||0),0), sumA = inYear.reduce((s,x)=>s+Number(x.afa||0),0);
-  const old = RATE_DAY && Math.floor((Date.now()-new Date(RATE_DAY+"T12:00:00"))/864e5) > 4;
   $("#iKpis").innerHTML = [
     {n:real.length, l:"Facturi active", e: nAnul ? nAnul+(nAnul===1?" factură anulată (storno)":" facturi anulate (storno)") : "nicio factură anulată", i:"file",
      t:"Facturi active = facturile emise care nu au fost anulate. O anulare face în Számlázz.hu două documente: factura anulată (stornată) și factura storno, cu minus. Ele nu se numără la active; în listă le vezi cu filtrul Storno."},
@@ -1845,10 +1855,8 @@ function renderInvoices(){
      t:"Suma facturilor din Számlázz.hu pe perioada aleasă. Facturile anulate și storno-urile lor se anulează între ele, deci nu schimbă totalul."},
     {n:ft(paid), l:"Încasat", e:eurFmt(real.reduce((s,x)=>s+toEur(Math.min(Number(x.paid_amount||0),Number(x.brutto||0)), x.kelt),0)), i:"check", bar: sumB>0?Math.round(paid*100/sumB):0},
     {n:ft(left), l:"De încasat", e: open.length ? open.length+(open.length===1?" factură":" facturi")+(late?" · "+late+" restante":"") : "nimic de încasat ✓", i:"clock", red: late>0},
-    {n:EUR.toLocaleString("hu-HU",{minimumFractionDigits:2,maximumFractionDigits:2})+" Ft", l:"Curs EUR (1 €)", e: RATE_DAY ? "MNB · curs din "+new Date(RATE_DAY+"T12:00:00").toLocaleDateString("ro-RO",{day:"2-digit",month:"2-digit",year:"numeric"}) : "curs aproximativ", eOld: !RATE_DAY || old, i:"euro", t: RATE_TIP},
-  ].map(k=>`<div class="kpi ${k.red?'k-red':''}"${k.t?` title="${esc(k.t)}"`:''}>${k.vat
-      ? `<div class="vat"><span>Fără TVA</span><b>${ft(sumN)}</b><span>TVA de plată</span><b>${ft(sumA)}</b><span class="tot">Total cu TVA</span><b class="tot">${ft(sumB)}</b></div>`
-      : `<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
+    rateKpi(),
+  ].map(k=>`<div class="kpi ${k.red?'k-red':''}"${k.t?` title="${esc(k.t)}"`:''}>${k.vat ? vatBox(sumN, sumA, sumB, "Total cu TVA") : `<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
 
   if(!L.length){ $("#iWrap").innerHTML='<div class="empty">Nicio factură pentru filtrul ales.</div>'; return; }
   const money = (n,cur,day) => { const v=Number(n||0); return `<div class="amt">${v.toLocaleString("hu-HU")} ${cur&&cur!=="HUF"?esc(cur):"Ft"}</div><div class="eu">${eur(v, day)}</div>`; };
