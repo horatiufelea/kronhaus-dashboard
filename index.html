@@ -941,14 +941,6 @@
 
     <!-- ===== STATISTICI ===== -->
     <div id="viewStats">
-      <div class="chart-card cc-green" style="margin-bottom:14px">
-        <h3><i data-ic="check" data-s="16"></i> Ce înseamnă „încasată"?</h3>
-        <p class="cnote" style="margin:0;line-height:1.5">
-          O comandă e <b style="color:var(--ok)">încasată</b> când avem dovada că au intrat banii:
-          <b>factură plătită</b>, <b>plată cu cardul</b> sau <b>transfer confirmat</b> de o colegă.
-          Statusul din shop (livrare, comandă închisă…) se pune manual și <b>nu</b> dovedește plata — de aceea îl ținem separat.
-        </p>
-      </div>
       <div class="chart-grid">
         <div class="chart-card cc-blue"><h3><i data-ic="card" data-s="16"></i> Cum s-a plătit</h3>
           <p class="cnote" style="margin:-4px 0 8px">Metoda aleasă de client la comandă, pentru comenzile încasate</p>
@@ -957,7 +949,7 @@
         <div class="chart-card cc-green"><h3><i data-ic="euro" data-s="16"></i> Prețul Thermomix în euro</h3>
           <p class="cnote" style="margin:-4px 0 8px">600.000 Ft în €, în fiecare zi din luna curentă, la cursul EUR/HUF al MNB</p>
           <div class="cbox" style="height:220px"><canvas id="chEurPrice"></canvas></div><div class="eprice" id="eurPriceNote"></div></div>
-        <div class="chart-card cc-purple wide"><h3><i data-ic="euro" data-s="16"></i> Încasări pe zi</h3><div class="cbox"><canvas id="chDaily"></canvas></div></div>
+        <div class="chart-card cc-purple wide"><h3><i data-ic="euro" data-s="16"></i> Thermomix-uri încasate pe zi</h3><p class="cnote" style="margin:-4px 0 8px">Câte Thermomix-uri încasate au fost comandate în fiecare zi (după data comenzii)</p><div class="cbox"><canvas id="chDaily"></canvas></div></div>
         <div class="chart-card cc-green wide" id="monthlyCard"><h3><i data-ic="calendar" data-s="16"></i> Thermomix-uri comandate și încasate, pe perioade</h3>
           <p class="cnote" style="margin:-4px 0 10px">Comenzile din shop-ul online (UNAS). Încasate = cu dovadă de plată: card, factură plătită sau transfer confirmat.</p>
           <div class="mtool">
@@ -977,7 +969,8 @@
     <!-- ===== CONSULTANȚI ȘI SURSE ===== -->
     <div id="viewSources" class="hidden">
       <div class="chart-grid">
-        <div class="chart-card cc-green"><h3><i data-ic="users" data-s="16"></i> Comenzi pe consultant</h3><p class="cnote">Consultantul ales de client la comandă („Kapcsolattartó” în UNAS)</p><div id="consTable"></div></div>
+        <div class="chart-card cc-green"><h3><i data-ic="users" data-s="16"></i> Comenzi pe consultant</h3><p class="cnote">Consultantul ales de client la comandă („Kapcsolattartó” în UNAS)</p>
+          <div class="mtool"><select id="consPer" style="width:auto"></select></div><div id="consTable"></div></div>
         <div class="chart-card cc-green"><h3><i data-ic="megaphone" data-s="16"></i> De unde vin clienții</h3><p class="cnote">Pagina de pe care a ajuns clientul în shop, înainte de comandă (UNAS)</p><div id="srcTable"></div></div>
         <div class="chart-card cc-green wide"><h3><i data-ic="list" data-s="16"></i> Pe fiecare comandă</h3><div id="srcOrders"></div></div>
       </div>
@@ -2540,9 +2533,15 @@ function buildSources(){
     </tbody></table></div>`;
   $("#srcOrders").querySelectorAll("tr[data-k]").forEach(tr=>tr.onclick=()=>openDetail(tr.dataset.k));
 }
+let CONS_PER = "all";   // „all” = de la început până azi, altfel luna „2026-12”
 function buildConsTable(){
   const box=$("#consTable"); if(!box) return;
-  const real=ROWS.filter(r=>r.is_real), by={};
+  const sel=$("#consPer");
+  if(sel){ const months=[...new Set(ROWS.filter(r=>r.is_real&&r.order_day).map(r=>String(r.order_day).slice(0,7)))].sort().reverse();
+    if(CONS_PER!=="all" && !months.includes(CONS_PER)) CONS_PER="all";
+    sel.innerHTML=`<option value="all">De la început până azi</option>`+months.map(m=>`<option value="${m}" ${m===CONS_PER?"selected":""}>${periodLabel(m,"m",true)}</option>`).join("");
+    sel.value=CONS_PER; sel.onchange=()=>{ CONS_PER=sel.value; buildConsTable(); }; }
+  const real=ROWS.filter(r=>r.is_real && (CONS_PER==="all" || String(r.order_day||"").startsWith(CONS_PER))), by={};
   real.forEach(r=>{ const k=r._cons||"(fără consultant)"; const o=by[k]=by[k]||{n:0,c:0,ft:0,eu:0}; o.n++; if(r.is_confirmed_sale){ o.c++; o.ft+=Number(r.sum_gross||0); o.eu+=toEur(r.sum_gross, r.order_day); } });
   const rows=Object.entries(by).sort((a,b)=>b[1].ft-a[1].ft||b[1].n-a[1].n);
   const max=Math.max(1,...rows.map(([,o])=>o.n));
@@ -2697,9 +2696,13 @@ function buildStats(){
   // 3) Vânzări confirmate pe zi
   const byDay={}; real.filter(r=>r.is_confirmed_sale).forEach(r=>{ const d=r.order_day||"—"; byDay[d]=(byDay[d]||0)+1; });
   const days=Object.keys(byDay).sort();
-  if(cctx("chDaily")) CH.daily=new Chart(cctx("chDaily"),{type:"bar",
-    data:{labels:days.length?days:["—"],datasets:[{data:days.length?days.map(d=>byDay[d]):[0],backgroundColor:C_GREEN,borderRadius:4,maxBarThickness:40}]},
-    options:optVbar()});
+  const dLbl=d=>{ const m=String(d).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3])+" "+new Date(d+"T12:00:00").toLocaleDateString("ro-RO",{month:"short"}).replace(".","") : d; };
+  if(cctx("chDaily")){ const o=optVbar(); o.layout={padding:{top:16}}; o.plugins.valLabels={fmt:v=>String(v)};
+    o.plugins.tooltip={callbacks:{title:c=>roDay(days[c[0].dataIndex])||"", label:c=>" "+c.raw+(c.raw===1?" Thermomix încasat":" Thermomix-uri încasate")}};
+    o.scales.x.ticks={maxRotation:0,autoSkip:true};
+    CH.daily=new Chart(cctx("chDaily"),{type:"bar", plugins:[valLabels],
+      data:{labels:days.length?days.map(dLbl):["—"],datasets:[{data:days.length?days.map(d=>byDay[d]):[0],backgroundColor:C_GREEN,borderRadius:4,maxBarThickness:40}]},
+      options:o}); }
 
   buildMonthly();
   buildLeadSales();
