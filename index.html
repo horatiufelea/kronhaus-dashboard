@@ -4215,7 +4215,7 @@ function renderAds(){
       ${rows.map(c=>`<tr><td class="nm">${esc(c.name||("Campanie #"+c.id))}</td><td class="amt">${ft(Math.round(c.ft))}<span class="eu">${eurFmt(c.eu)}</span></td><td>${c.clk.toLocaleString("hu-HU")}</td><td>${c.L.length}</td><td class="amt">${per(c.ft,c.L.length,c.eu)}</td><td>${c.sold}</td><td class="amt">${per(c.ft,c.sold,c.eu)}</td></tr>`).join("")}
       ${other.length?`<tr><td class="nm mut">Leaduri Google Ads fără campanie recunoscută</td><td>—</td><td>—</td><td>${other.length}</td><td>—</td><td>${other.filter(l=>l._sale&&l._sale.is_sale).length}</td><td>—</td></tr>`:""}
     </tbody></table>`:'<div class="empty" style="padding:14px">Nicio cheltuială în perioada aleasă.</div>'}
-    <p class="cnote" style="margin-top:8px">Sume în moneda contului (Ft); € după cursul MNB din ziua fiecărei cheltuieli.${last?" Ultima actualizare din Google Ads: "+lWhen(last)+".":""} Leadurile de test nu se numără.</p>`;
+    <p class="cnote" style="margin-top:8px">Sume în moneda contului (Ft); € după cursul MNB din ziua fiecărei cheltuieli.${last?" Ultima actualizare din Google Ads: "+lWhen(last)+" (vine de la scriptul din contul Google Ads, o dată pe zi; butonul „Actualizează” din Hub nu citește Google Ads — pentru cifre chiar acum: Google Ads → Scripts → Run).":""} Leadurile de test nu se numără.</p>`;
 }
 
 function renderMarketing(){
