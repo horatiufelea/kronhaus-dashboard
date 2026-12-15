@@ -898,7 +898,6 @@
     <div class="tabs">
       <button data-tab="stats" class="on">Statistici</button>
       <button data-tab="orders">Comenzi</button>
-      <button data-tab="history">Istoric</button>
       <button data-tab="sources">Consultanți și surse</button>
     </div>
 
@@ -959,10 +958,6 @@
       </div>
     </div>
 
-    <!-- ===== ISTORIC ===== -->
-    <div id="viewHistory" class="hidden">
-      <div id="historyWrap"></div>
-    </div>
 
     <!-- ===== CONSULTANȚI ȘI SURSE ===== -->
     <div id="viewSources" class="hidden">
@@ -1356,7 +1351,6 @@ async function loadOrders(){
   computeChecks();
   render();
   if(activeMod==="comenzi" && activeTab==="stats") buildStats();
-  if(activeMod==="comenzi" && activeTab==="history") loadHistory();
   if(activeMod==="comenzi" && activeTab==="sources") buildSources();
   if(activeMod==="marketing") loadMarketing(true);
 }
@@ -2481,13 +2475,11 @@ function showTab(t){
   activeTab = t;
   $("#viewOrders").classList.toggle("hidden", t!=="orders");
   $("#viewStats").classList.toggle("hidden", t!=="stats");
-  $("#viewHistory").classList.toggle("hidden", t!=="history");
   $("#viewSources").classList.toggle("hidden", t!=="sources");
   document.querySelectorAll("#modComenzi .tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
   if(t==="sources") buildSources();
   if(t==="stats") buildStats();
   if(t==="orders") buildTrend();
-  if(t==="history") loadHistory();
 }
 document.querySelector(".tabs").addEventListener("click", e=>{ const b=e.target.closest("button"); if(b) showTab(b.dataset.tab); });
 
@@ -2596,25 +2588,6 @@ function buildStats(){
     options:optHbar()});
 }
 
-/* ===================== ISTORIC MODIFICĂRI ===================== */
-async function loadHistory(){
-  const { data, error } = await sb.from("v_activity").select("*").limit(300);
-  if(error){ $("#historyWrap").innerHTML='<div class="empty">Eroare: '+esc(error.message)+'</div>'; return; }
-  if(!data || !data.length){ $("#historyWrap").innerHTML='<div class="empty">Nicio modificare înregistrată încă.</div>'; return; }
-  const actLabel = a => a==="transfer_confirmat"
-      ? '<span class="chip c-ok">Transfer confirmat</span>'
-      : (a==="transfer_anulat" ? '<span class="chip c-grey">Transfer anulat</span>' : esc(a));
-  const rows = data.map(r=>`<tr>
-     <td class="day">${r.at?new Date(r.at).toLocaleString("ro-RO"):'—'}</td>
-     <td>${actLabel(r.action)}</td>
-     <td class="nm">${esc(r.customer_name)||esc(r.order_key)}</td>
-     <td>${esc(r.actor_name)||'—'}</td>
-     <td class="day">${esc(r.detail)||''}</td>
-   </tr>`).join("");
-  $("#historyWrap").innerHTML=`<table><thead><tr>
-     <th>Când</th><th>Acțiune</th><th>Comandă</th><th>Cine</th><th>Notă</th>
-   </tr></thead><tbody>${rows}</tbody></table>`;
-}
 
 /* ===================== MODULE (Comenzi / Proiecte / Marketing) ===================== */
 const MODS = { comenzi:"#modComenzi", facturi:"#modFacturi", proiecte:"#modProiecte", marketing:"#modMarketing", leaduri:"#modLeaduri", contracte:"#modContracte", consultanti:"#modConsultanti", echipa:"#modEchipa" };
