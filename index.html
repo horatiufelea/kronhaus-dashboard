@@ -1402,6 +1402,9 @@ function rateKpi(){
 // fiecare rând și în € (curs MNB din ziua fiecărei comenzi / facturi)
 const eurS = v => Math.round(v).toLocaleString("ro-RO")+" €";
 const vatBox = (n,a,b,totLbl,nE,aE,bE) => `<div class="vat"><span>Fără TVA</span><b>${ft(n)}</b><i>${eurS(nE)}</i><span>TVA de plată</span><b>${ft(a)}</b><i>${eurS(aE)}</i><span class="tot">${totLbl}</span><b class="tot">${ft(b)}</b><i class="tot">${eurS(bE)}</i></div>`;
+// „59 card · 42 transfer · 1 altele” — după metoda aleasă la comandă (card întâi, ca la Alina)
+function payMix(list){ const c=k=>list.filter(r=>payKind(r)===k).length; const nc=c("card"), nt=c("transfer"), o=list.length-nc-nt;
+  return [nc?nc+" card":"", nt?nt+" transfer":"", o?o+" altele":""].filter(Boolean).join(" · "); }
 function kpis(list){
   const real = ROWS.filter(r=>r.is_real);
   const conf = real.filter(r=>r.is_confirmed_sale);
@@ -1414,8 +1417,9 @@ function kpis(list){
   const paidCli = new Set(conf.map(r=>String(r.customer_name||"").trim().toLowerCase()).filter(Boolean));
   const rep = real.filter(r=>!r.is_confirmed_sale && paidCli.has(String(r.customer_name||"").trim().toLowerCase())).length;
   const html = [
-    {c:"k-blue", i:"receipt", n:real.length, l:"Comenzi Thermomix", e:(()=>{ const c=k=>real.filter(r=>payKind(r)===k).length; const parts=[]; if(c("transfer")) parts.push(c("transfer")+" transfer"); if(c("card")) parts.push(c("card")+" card"); const o=real.length-c("transfer")-c("card"); if(o) parts.push(o+" altele"); return parts.join(" · "); })()},
-    {n:conf.length, l:"Thermomix-uri încasate", e:real.length?Math.round(conf.length*100/real.length)+"% din comenzi":"", c:"k-green", i:"check", bar:real.length?Math.round(conf.length*100/real.length):0},
+    {c:"k-blue", i:"receipt", n:real.length, l:"Comenzi Thermomix", e:payMix(real)},
+    {n:conf.length, l:"Thermomix-uri încasate", e:payMix(conf)+(real.length?" · "+Math.round(conf.length*100/real.length)+"%":""),
+     t:"Împărțite după metoda de plată aleasă de client la comandă (card sau transfer bancar). Procentul = câte din comenzi sunt încasate.", c:"k-green", i:"check", bar:real.length?Math.round(conf.length*100/real.length):0},
     {n:pend, l:"Verifică diferența", c:pend?"k-red":"k-green", i:"alert", go:"pending",
      e: !pend ? "toate sunt încasate ✓" : rep ? `${rep} repetate · ${pend-rep} de urmărit` : "de urmărit plata",
      t:"Comenzi Thermomix minus Thermomix-uri încasate = comenzile fără dovadă de plată. „Repetate” = comenzi neîncasate ale unui client care are deja o comandă încasată (de obicei o plată reîncercată sau o comandă dublă). Click: arată lista lor."},
