@@ -756,7 +756,8 @@
   .drawer.wide{width:min(820px,100vw)}
 
   /* ---- Echipă ---- */
-  .tmtable td{white-space:nowrap}
+  .tmtable td{white-space:nowrap} .tmmods{font-size:12.5px;white-space:normal;display:inline-block;max-width:190px}
+  .tmchks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px} .tmchk{display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer;margin:0} .tmall{padding-bottom:10px;border-bottom:1px solid var(--line)} .tmchk input{width:auto;margin:0}
   .tmact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:290px;margin-left:auto}
   .tmtable tbody tr{cursor:default}
   .tmdanger{color:var(--err)!important}
@@ -1340,7 +1341,7 @@ async function boot(){
   await loadRate();
   await loadOrders();
   showModule(modFromHash(), true);
-  leadCount();
+  if(canMod("leaduri")) leadCount();
 }
 
 /* ===================== DATA ===================== */
@@ -2369,7 +2370,7 @@ async function loadTeamAdmin(){
   const lastIn = u => !u ? '<span class="lmuted">fără cont</span>' : u.last_sign_in_at ? ago(u.last_sign_in_at) : '<span class="lmuted">niciodată</span>';
   const blocked = u => u && u.banned_until && new Date(u.banned_until) > new Date();
   $("#tmWrap").innerHTML = `<div class="tscroll"><table class="itable tmtable">
-    <thead><tr><th>Coleg</th><th>Prenume în liste</th><th>Email</th><th>Rol</th><th>Ultima logare</th><th>Slack</th><th>Stare</th><th></th></tr></thead>
+    <thead><tr><th>Coleg</th><th>Prenume în liste</th><th>Email</th><th>Rol</th><th>Acces la module</th><th>Ultima logare</th><th>Slack</th><th>Stare</th><th></th></tr></thead>
     <tbody>${rows.map(({m,u})=>{ const b=blocked(u), me=(u&&u.email||m&&m.email)===j.me;
       const sl = m ? (who[m.first_name]==="în Slack" ? '<span class="chip c-ok">mesaje private</span>' : '<span class="chip c-grey" title="Nu e găsit(ă) în Slack după email — mesajele merg pe #alerte-tasks">pe canal</span>') : '—';
       return `<tr data-id="${esc(u?u.id:'')}" data-email="${esc(u?u.email:m.email)}">
@@ -2377,6 +2378,7 @@ async function loadTeamAdmin(){
         <td>${m?`<b>${esc(m.first_name)}</b>`:'<span class="lmuted">— nu e în liste</span>'}</td>
         <td>${esc(u?u.email:m.email)}</td>
         <td>${m&&m.role==="admin"?'<span class="chip c-ok">Administrator</span>':'Coleg'}</td>
+        <td>${!m?'—':m.role==="admin"?'<span class="lmuted">toate</span>':!Array.isArray(m.modules)?'toate':m.modules.length?`<span class="tmmods">${MOD_LIST.filter(([k])=>m.modules.includes(k)).map(([,t])=>esc(t)).join(", ")}</span>`:'<span class="chip c-warn">niciunul</span>'}</td>
         <td>${lastIn(u)}</td>
         <td>${sl}</td>
         <td>${!u?'<span class="chip c-warn">fără cont</span>':b?'<span class="chip c-err">blocat</span>':'<span class="chip c-ok">activ</span>'}</td>
@@ -2385,6 +2387,7 @@ async function loadTeamAdmin(){
           ${u?`<button class="btn ghost sm" data-pw>Resetează parola</button>`:''}
           ${u && !me ? (b?`<button class="btn ghost sm" data-unblock>Deblochează</button>`:`<button class="btn ghost sm tmdanger" data-block>Blochează</button>`) : ''}
           ${u && !m ? `<button class="btn ghost sm" data-addlist>Adaugă în liste</button>` : m ? `<button class="btn ghost sm" data-rename>Schimbă numele</button>` : ''}
+          ${m && m.role!=="admin" ? `<button class="btn ghost sm" data-mods>Drepturi</button>` : ''}
         </div></td></tr>`; }).join("")}</tbody></table></div>
     <p class="cnote" style="margin-top:10px">„Blochează” oprește imediat accesul (de ex. când pleacă cineva); se poate debloca oricând. Istoricul colegei (taskuri, confirmări) rămâne.</p>`;
   const W=$("#tmWrap");
@@ -2397,7 +2400,36 @@ async function loadTeamAdmin(){
     const ub=tr.querySelector("[data-unblock]"); if(ub) ub.onclick=async()=>{ try{ await teamCall("unblock",{ id }); toast("Cont deblocat ✓"); await loadTeam(); loadTeamAdmin(); }catch(e){ toast("Eroare: "+e.message); } };
     const al=tr.querySelector("[data-addlist]"); if(al) al.onclick=()=>openTeamForm("rename",{ email, first:(u&&u.full_name||"").split(" ")[0], full:u&&u.full_name||"" });
     const rn=tr.querySelector("[data-rename]"); if(rn) rn.onclick=()=>openTeamForm("rename",{ email, first:m.first_name, full:m.full_name||"" });
+    const md=tr.querySelector("[data-mods]"); if(md) md.onclick=()=>openModsForm(m);
   });
+}
+function openModsForm(m){
+  const all = !Array.isArray(m.modules), cur = all ? MOD_LIST.map(([k])=>k) : m.modules;
+  const scrim=document.createElement("div"); scrim.className="scrim";
+  const dr=document.createElement("div"); dr.className="drawer";
+  dr.innerHTML = `<header><div><p class="dtitle">Drepturi · ${esc(m.first_name)}</p><p class="dsub">${esc(m.email)}</p></div><button class="x" id="closeDr">×</button></header>
+    <div class="body">
+      <label class="tmchk tmall"><input type="checkbox" id="mdAll" ${all?"checked":""}> <b>Toate modulele</b> <span class="lmuted">(și cele adăugate pe viitor)</span></label>
+      <div id="mdList" class="tmchks">${MOD_LIST.map(([k,t])=>`<label class="tmchk"><input type="checkbox" value="${k}" ${cur.includes(k)?"checked":""}> ${esc(t)}</label>`).join("")}</div>
+      <p class="cnote" style="margin-top:10px">Colegul vede în meniu doar modulele bifate; restul sunt blocate și în baza de date, nu doar ascunse.
+        <br>Atenție: <b>Marketing</b> și <b>Leaduri</b> arată și comenzile (de unde vin vânzările, ce lead a devenit comandă). Consultanți și Echipă rămân doar pentru administrator.</p>
+      <div class="actions"><button class="btn go" id="mdSave">Salvează</button></div>
+      <div class="err" id="mdErr"></div>
+    </div>`;
+  document.body.append(scrim,dr);
+  const q=s=>dr.querySelector(s), close=()=>{ scrim.remove(); dr.remove(); };
+  scrim.onclick=close; q("#closeDr").onclick=close;
+  const sync=()=>{ const a=q("#mdAll").checked; q("#mdList").querySelectorAll("input").forEach(i=>{ if(a) i.checked=true; i.disabled=a; }); };
+  q("#mdAll").onchange=sync; sync();
+  q("#mdSave").onclick=async()=>{
+    const a=q("#mdAll").checked, list=[...q("#mdList").querySelectorAll("input:checked")].map(i=>i.value);
+    if(!a && !list.length && !confirm(m.first_name+" nu va mai vedea niciun modul. Continuați?")) return;
+    q("#mdSave").disabled=true; q("#mdErr").textContent="";
+    const { error } = await sb.rpc("set_member_modules", { p_email:m.email, p_modules: a ? null : list });
+    if(error){ q("#mdErr").textContent=error.message; q("#mdSave").disabled=false; return; }
+    toast("Drepturi salvate ✓ — se aplică la următoarea deschidere a Hub-ului de către "+m.first_name);
+    close(); await loadTeam(); loadTeamAdmin();
+  };
 }
 function openTeamForm(kind, x){
   x = x||{};
@@ -2735,10 +2767,11 @@ function buildStats(){
 const MODS = { comenzi:"#modComenzi", facturi:"#modFacturi", proiecte:"#modProiecte", marketing:"#modMarketing", leaduri:"#modLeaduri", contracte:"#modContracte", consultanti:"#modConsultanti", echipa:"#modEchipa" };
 const taskNoFromHash = () => { const m=(location.hash||"").match(/^#(?:task|proiecte)\/(?:KH-?)?(\d+)\/?$/i); return m ? +m[1] : null; };
 let OPEN_TASK_NO = null;   // taskul de deschis după ce se încarcă Proiecte
-function modFromHash(){ if(taskNoFromHash()) return "proiecte"; const h=(location.hash||"").replace("#",""); return MODS[h]?h:"comenzi"; }
+function modFromHash(){ if(taskNoFromHash()) return "proiecte"; const h=(location.hash||"").replace("#",""); return MODS[h]?h:firstMod(); }
 function showModule(m, fromBoot){
   const tno = taskNoFromHash(); if(tno) OPEN_TASK_NO = tno;
-  activeMod = MODS[m]?m:"comenzi";
+  activeMod = MODS[m]?m:firstMod();
+  if(!canMod(activeMod)){ activeMod = firstMod(); OPEN_TASK_NO = canMod("proiecte") ? OPEN_TASK_NO : null; }
   Object.entries(MODS).forEach(([k,sel])=>$(sel).classList.toggle("hidden", k!==activeMod));
   document.querySelectorAll("#modnav button").forEach(b=>b.classList.toggle("on", b.dataset.mod===activeMod));
   if(!tno && location.hash!=="#"+activeMod) history.replaceState(null,"","#"+activeMod);
@@ -2785,16 +2818,23 @@ const recurNext = (rule, due) => { if(!rule) return ""; const t0=todayISO(); let
 const prLbl = t => (t.priority==="high" && t.urgency) ? "Urgent "+t.urgency+"/5"
   : (t.priority==="recurring" && t.recur_rule) ? "↻ Recurent "+RECUR_L[t.recur_rule] : (T_PRIO[t.priority]||"Normal");
 // colegii vin din tabelul team_members (pagina Echipă); lista de mai jos e doar rezervă dacă tabelul nu răspunde
-let TEAM = ["Horatiu","Floriana","Alina","Karola","Diana","Office"], TEAM_ROWS = [], IS_ADMIN = false;
+let TEAM = ["Horatiu","Floriana","Alina","Karola","Diana","Office"], TEAM_ROWS = [], IS_ADMIN = false, MY_MODS = null;
+const MOD_LIST = [["comenzi","Comenzi"],["facturi","Facturi"],["proiecte","Proiecte"],["marketing","Marketing"],["leaduri","Leaduri"],["contracte","Contracte"]];
+const canMod = m => (m==="echipa"||m==="consultanti") ? IS_ADMIN : (MY_MODS===null || MY_MODS.includes(m));
+const firstMod = () => (MOD_LIST.find(([k])=>canMod(k))||["comenzi"])[0];
+const hasProj = r => r.role==="admin" || !Array.isArray(r.modules) || r.modules.includes("proiecte");
 async function loadTeam(){
   try{
     const { data, error } = await sb.from("team_members").select("*").order("sort");
     if(error || !data || !data.length) return;
-    TEAM_ROWS = data; TEAM = data.filter(r=>r.active).map(r=>r.first_name);
+    TEAM_ROWS = data; TEAM = data.filter(r=>r.active && hasProj(r)).map(r=>r.first_name);   // în Proiecte apar doar cei cu acces la Proiecte
     IS_ADMIN = data.some(r=>r.email===ME.email && r.role==="admin" && r.active);
+    const me = data.find(r=>String(r.email||"").toLowerCase()===ME.email);
+    MY_MODS = (IS_ADMIN || !me || !Array.isArray(me.modules)) ? null : me.modules;
   }catch(e){ /* rămâne lista de rezervă */ }
   const nb=$("#navTeam"); if(nb) nb.classList.toggle("hidden", !IS_ADMIN);
   const ncs=$("#navCons"); if(ncs) ncs.classList.toggle("hidden", !IS_ADMIN);     // Consultanți: deocamdată doar administratorul (cererea owner-ului)
+  MOD_LIST.forEach(([k])=>{ const b=document.querySelector(`#modnav button[data-mod="${k}"]`); if(b) b.classList.toggle("hidden", !canMod(k)); });
 }
 
 /* @mențiuni: când scrii „@” într-o observație apare lista colegilor */
