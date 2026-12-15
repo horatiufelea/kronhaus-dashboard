@@ -600,12 +600,13 @@
 
   /* ---- culoare: KPI pe plăci, categorii, carduri ---- */
   .kpis.tiles{background:none;border:0;box-shadow:none;gap:12px;overflow:visible}
-  #kpis{grid-template-columns:1fr 1fr 1.55fr 1fr 1fr} #iKpis{grid-template-columns:.8fr 1.5fr 1.25fr 1fr .95fr} #iKpis .kpi .n{font-size:24px}   /* căsuța cu TVA e mai lată: Ft + € pe fiecare rând */
+  #kpis{grid-template-columns:1fr 1fr 1.1fr 1.55fr 1fr} #iKpis{grid-template-columns:.8fr 1.5fr 1.25fr 1fr .95fr} #iKpis .kpi .n{font-size:24px}   /* căsuța cu TVA e mai lată: Ft + € pe fiecare rând */
   .kpi .vat{order:2;margin-top:6px;display:grid;grid-template-columns:auto 1fr auto;column-gap:8px;row-gap:2px;font-size:13px;align-items:baseline}
   .kpi .vat span{color:var(--muted);white-space:nowrap} .kpi .vat b{text-align:right;font-weight:600;white-space:nowrap}
   .kpi .vat i{font-style:normal;text-align:right;white-space:nowrap;font-size:12px;color:var(--muted)} .kpi .vat i.tot{color:var(--ink);font-weight:600;border-top:1px solid var(--line);padding-top:3px;margin-top:1px}
   .kpi .vat .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:1px;color:var(--ink)} .kpi .vat b.tot{color:var(--kc);font-size:15px}
   .kpi .e.old{color:#c2410c}
+  .mexpl{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px;color:var(--muted);line-height:1.45} .mexpl li{margin-top:3px} .mexpl b{color:var(--ink);font-weight:600}
   .kpis.tiles .kpi{border:1px solid var(--kb);border-left:4px solid var(--kc);border-radius:var(--radius);background:var(--kt);box-shadow:var(--shadow)}
   .kpis.tiles .kpi:first-child{border-left:4px solid var(--kc)}
   .kpis.tiles .kpi .n{color:var(--kc)}
@@ -937,7 +938,12 @@
       </div>
       <div class="chart-grid">
         <div class="chart-card cc-green"><h3><i data-ic="arrow" data-s="16"></i> De la comandă la bani în cont</h3><div class="cbox"><canvas id="chFunnel"></canvas></div></div>
-        <div class="chart-card cc-blue"><h3><i data-ic="card" data-s="16"></i> Cum s-a plătit</h3><div class="cbox"><canvas id="chMethod"></canvas></div></div>
+        <div class="chart-card cc-blue"><h3><i data-ic="card" data-s="16"></i> Cum s-a plătit</h3><div class="cbox"><canvas id="chMethod"></canvas></div>
+          <ul class="mexpl">
+            <li><b>Card</b> – plătit cu cardul pe site; plata reușită vine automat din shop (UNAS).</li>
+            <li><b>Transfer bancar</b> – o colegă a confirmat în Hub că banii au intrat în cont (butonul „Transfer bancar încasat”).</li>
+            <li><b>Factură plătită</b> – factura din Számlázz.hu e trecută ca plătită (fără card sau confirmare de transfer în Hub).</li>
+          </ul></div>
         <div class="chart-card cc-purple wide"><h3><i data-ic="euro" data-s="16"></i> Încasări pe zi</h3><div class="cbox"><canvas id="chDaily"></canvas></div></div>
         <div class="chart-card cc-amber wide"><h3><i data-ic="pin" data-s="16"></i> Comenzi pe oraș</h3><div class="cbox"><canvas id="chCity"></canvas></div></div>
       </div>
@@ -1404,15 +1410,21 @@ function kpis(list){
   const revN = conf.reduce((s,r)=>s+Math.round(Number(r.sum_gross||0)*100/127),0);   // TVA 27% (Ungaria)
   const revNE = conf.reduce((s,r)=>s+toEur(Math.round(Number(r.sum_gross||0)*100/127), r.order_day),0);
   const pend = real.length-conf.length;
+  // „repetată” = comandă neîncasată a unui client care are deja o comandă încasată (de obicei o încercare de plată reluată)
+  const paidCli = new Set(conf.map(r=>String(r.customer_name||"").trim().toLowerCase()).filter(Boolean));
+  const rep = real.filter(r=>!r.is_confirmed_sale && paidCli.has(String(r.customer_name||"").trim().toLowerCase())).length;
   const html = [
     {c:"k-blue", i:"receipt", n:real.length, l:"Comenzi Thermomix", e:(()=>{ const c=k=>real.filter(r=>payKind(r)===k).length; const parts=[]; if(c("transfer")) parts.push(c("transfer")+" transfer"); if(c("card")) parts.push(c("card")+" card"); const o=real.length-c("transfer")-c("card"); if(o) parts.push(o+" altele"); return parts.join(" · "); })()},
-    {n:conf.length, l:"Vândute și încasate", e:real.length?Math.round(conf.length*100/real.length)+"% din comenzi":"", c:"k-green", i:"check", bar:real.length?Math.round(conf.length*100/real.length):0},
+    {n:conf.length, l:"Thermomix-uri încasate", e:real.length?Math.round(conf.length*100/real.length)+"% din comenzi":"", c:"k-green", i:"check", bar:real.length?Math.round(conf.length*100/real.length):0},
+    {n:pend, l:"Verifică diferența", c:pend?"k-red":"k-green", i:"alert", go:"pending",
+     e: !pend ? "toate sunt încasate ✓" : rep ? `${rep} repetate · ${pend-rep} de urmărit` : "de urmărit plata",
+     t:"Comenzi Thermomix minus Thermomix-uri încasate = comenzile fără dovadă de plată. „Repetate” = comenzi neîncasate ale unui client care are deja o comandă încasată (de obicei o plată reîncercată sau o comandă dublă). Click: arată lista lor."},
     {vat:vatBox(revN, rev-revN, rev, "Total încasat", revNE, revE-revNE, revE), l:"Bani încasați", c:"k-purple", i:"euro",
      t:"Suma comenzilor încasate. Partea fără TVA și TVA-ul sunt calculate cu cota de 27% din Ungaria, aceeași ca pe facturile Thermomix."},
-    {n:pend, l:"Încă neîncasate", e:pend?"de urmărit plata":"toate sunt încasate ✓", c:pend?"k-amber":"k-green", i:"clock"},
     {...rateKpi(), c:"k-blue"},
-  ].map(k=>`<div class="kpi ${k.c}"${k.t?` title="${esc(k.t)}"`:''}>${k.vat||`<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
+  ].map(k=>`<div class="kpi ${k.c}"${k.t?` title="${esc(k.t)}"`:''}${k.go?` data-go="${k.go}" style="cursor:pointer"`:''}>${k.vat||`<div class="n">${k.n}</div>`}<div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e${k.eOld?' old':''}">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
   $("#kpis").innerHTML=html;
+  const g=$("#kpis").querySelector("[data-go]"); if(g) g.onclick=()=>kpiGoPending();
 }
 /* ===================== VERIFICARE PLATFORME (UNAS · plată · Számlázz) ===================== */
 const UNAS_STAGE = {
@@ -2502,6 +2514,8 @@ function buildConsTable(){
   box.querySelectorAll("tr[data-c]").forEach(tr=>tr.onclick=()=>{ STATE.cons = tr.dataset.c==="(fără consultant)"?"—":tr.dataset.c; fillConsSelect();
     const ob=document.querySelector('[data-tab="orders"]'); if(ob) ob.click(); render(); });
 }
+// click pe „Verifică diferența” → lista comenzilor neîncasate
+function kpiGoPending(){ const b=document.querySelector('#segStatus [data-st="pending"]'); const ob=document.querySelector('[data-tab="orders"]'); if(ob) ob.click(); if(b) b.click(); }
 function buildStats(){
   if(typeof Chart==="undefined"){ return; }
   destroyCharts();
@@ -2519,7 +2533,7 @@ function buildStats(){
   let nCard=0,nFact=0,nTr=0;
   real.filter(r=>r.is_confirmed_sale).forEach(r=>{ if(r.card_paid)nCard++; else if(r.invoice_paid)nFact++; else if(r.transfer_confirmed)nTr++; });
   if(cctx("chMethod")) CH.method=new Chart(cctx("chMethod"),{type:"doughnut",
-    data:{labels:["Card","Factură plătită","Transfer"],datasets:[{data:[nCard,nFact,nTr],backgroundColor:[C_GREEN,C_BLUE,C_AMBER],borderColor:"#fff",borderWidth:2}]},
+    data:{labels:["Card","Transfer bancar","Factură plătită"],datasets:[{data:[nCard,nTr,nFact],backgroundColor:[C_GREEN,C_AMBER,C_BLUE],borderColor:"#fff",borderWidth:2}]},
     options:optDonut()});
 
   // 3) Vânzări confirmate pe zi
