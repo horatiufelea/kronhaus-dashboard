@@ -2616,14 +2616,16 @@ document.addEventListener("click", e=>{ const b=e.target.closest("#mGran button,
   if(b.dataset.g) MSTAT.g=b.dataset.g; if(b.dataset.m) MSTAT.m=b.dataset.m; buildMonthly(); });
 /* ===== Vânzări din leaduri online (aceeași regulă ca în modulul Leaduri: v_lead_sale) ===== */
 let STAT_LEADS = null, STAT_LEADS_AT = 0;
+// leadurile de test nu intră în statistici (owner 15.12): „test” în nume sau telefon fals (…000 0000)
+const statLeadIsTest = l => /\btest\b/i.test(String(l.name||"")) || /0{6,}$/.test(String(l.phone||"").replace(/\D/g,""));
 async function loadStatLeads(){
   if(STAT_LEADS && Date.now()-STAT_LEADS_AT < 120000) return STAT_LEADS;
   const [a,b] = await Promise.all([
-    sb.from("leads").select("id,source,created_at,utm,external_id,form").limit(5000),
+    sb.from("leads").select("id,name,phone,source,created_at,utm,external_id,form").limit(5000),
     sb.from("v_lead_sale").select("lead_id,is_sale,matched_order_key,matched_order_day") ]);
   if(a.error) throw a.error;
   const sale={}; ((b&&!b.error&&b.data)||[]).forEach(x=>sale[x.lead_id]=x);
-  STAT_LEADS = (a.data||[]).filter(l=>l.form!=="newsletter").map(l=>({ ...l, _sale: sale[l.id]||null }));
+  STAT_LEADS = (a.data||[]).filter(l=>l.form!=="newsletter" && !statLeadIsTest(l)).map(l=>({ ...l, _sale: sale[l.id]||null }));
   STAT_LEADS_AT = Date.now(); return STAT_LEADS;
 }
 // comenzile încasate care au venit dintr-un lead (cheia comenzii → leadul)
