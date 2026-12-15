@@ -2638,11 +2638,6 @@ async function buildLeadSales(){
   const sumFt=orders.reduce((t,r)=>t+Number(r.sum_gross||0),0), sumEu=orders.reduce((t,r)=>t+toEur(r.sum_gross, r.order_day),0);
   const paidAll=ROWS.filter(r=>r.is_real&&r.is_confirmed_sale).length;
   const first=L.reduce((m,l)=>!m||l.created_at<m?l.created_at:m,"");
-  // pe origine (ca „Origine” din fereastra leadului: Org / Ads Google / Ads Facebook …)
-  const by={}; L.forEach(l=>{ const k=lOrigin(l); const o=by[k]=by[k]||{n:0,s:0,ft:0,eu:0}; o.n++;
-    if(l._sale&&l._sale.is_sale){ o.s++; const r=byKey[l._sale.matched_order_key]; if(r){ o.ft+=Number(r.sum_gross||0); o.eu+=toEur(r.sum_gross, r.order_day); } } });
-  const lbl=k=>k==="Org"?"Organic (fără reclamă)":k;
-  const rows=Object.entries(by).sort((a,b)=>b[1].s-a[1].s||b[1].n-a[1].n);
   const conv=(s,n)=>n?Math.round(s*100/n)+"%":"—";
   box.innerHTML = !L.length ? '<div class="empty">Niciun lead încă.</div>' : `
     <div class="lsk">
@@ -2651,8 +2646,6 @@ async function buildLeadSales(){
       <div><b>${conv(sold.length,L.length)}</b><span>din leaduri devin vânzare</span></div>
       <div><b>${ft(sumFt)}</b><span>${eurFmt(sumEu)} · ${sold.length} din ${paidAll} Thermomix-uri încasate</span></div>
     </div>
-    <div class="tscroll"><table class="items mtbl"><thead><tr><th>De unde a venit leadul</th><th class="r">Leaduri</th><th class="r">Vândute</th><th class="r">Conversie</th><th class="r">Bani încasați</th></tr></thead>
-    <tbody>${rows.map(([k,o])=>`<tr><td><b>${esc(lbl(k))}</b></td><td class="r">${o.n}</td><td class="r"><b>${o.s}</b></td><td class="r">${conv(o.s,o.n)}</td><td class="r">${o.s?ft(o.ft)+'<div class="dsub">'+eurFmt(o.eu)+'</div>':'—'}</td></tr>`).join("")}</tbody></table></div>
     ${orders.length?`<p class="cnote" style="margin-top:10px">Comenzile venite din leaduri: ${orders.sort((a,b)=>String(b.order_day).localeCompare(String(a.order_day))).map(r=>`<a href="#" data-lo="${esc(r.key)}">#${esc(r.key)}</a> (${fmtD(r.order_day)}, lead din ${fmtD(String(LEAD_ORDERS[r.key].created_at).slice(0,10))})`).join(" · ")}</p>`:""}`;
   box.querySelectorAll("[data-lo]").forEach(a=>a.onclick=e=>{ e.preventDefault(); openDetail(a.dataset.lo); });
   buildMonthly();   // coloana „din leaduri” din tabelul pe perioade
