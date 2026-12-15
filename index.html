@@ -944,12 +944,9 @@
         </p>
       </div>
       <div class="chart-grid">
-        <div class="chart-card cc-blue"><h3><i data-ic="card" data-s="16"></i> Cum s-a plătit</h3><div class="cbox"><canvas id="chMethod"></canvas></div>
-          <ul class="mexpl">
-            <li><b>Card</b> – plătit cu cardul pe site; plata reușită vine automat din shop (UNAS).</li>
-            <li><b>Transfer bancar</b> – o colegă a confirmat în Hub că banii au intrat în cont (butonul „Transfer bancar încasat”).</li>
-            <li><b>Factură plătită</b> – factura din Számlázz.hu e trecută ca plătită (fără card sau confirmare de transfer în Hub).</li>
-          </ul></div>
+        <div class="chart-card cc-blue"><h3><i data-ic="card" data-s="16"></i> Cum s-a plătit</h3><div class="cbox" style="height:220px"><canvas id="chMethod"></canvas></div>
+          <p class="cnote" style="margin:-4px 0 8px">Metoda aleasă de client la comandă, pentru comenzile încasate</p>
+          <ul class="mexpl" id="methodExpl"></ul></div>
         <div class="chart-card cc-green"><h3><i data-ic="euro" data-s="16"></i> Prețul Thermomix în euro</h3>
           <p class="cnote" style="margin:-4px 0 8px">600.000 Ft în €, în fiecare zi din luna curentă, la cursul EUR/HUF al MNB</p>
           <div class="cbox" style="height:220px"><canvas id="chEurPrice"></canvas></div><div class="eprice" id="eurPriceNote"></div></div>
@@ -2547,12 +2544,21 @@ function buildStats(){
   Chart.defaults.color=C_MUT;
   const real = ROWS.filter(r=>r.is_real);
 
-  // 2) Cum s-a confirmat plata (prioritate: card > factură > transfer)
-  let nCard=0,nFact=0,nTr=0;
-  real.filter(r=>r.is_confirmed_sale).forEach(r=>{ if(r.card_paid)nCard++; else if(r.invoice_paid)nFact++; else if(r.transfer_confirmed)nTr++; });
+  // 2) Cum s-a plătit: metoda aleasă de client (card / transfer), ca în căsuța „Thermomix-uri încasate”;
+  //    sub grafic: de unde știm că e încasată (plata cu card din shop / factură plătită în Számlázz / confirmare în Hub)
+  const paidR=real.filter(r=>r.is_confirmed_sale), grp={card:[],transfer:[],other:[]};
+  paidR.forEach(r=>{ const k=payKind(r); (grp[k]||grp.other).push(r); });
+  const proof=L=>{ const c=L.filter(r=>r.card_paid).length, f=L.filter(r=>!r.card_paid&&r.invoice_paid).length, t=L.length-c-f;
+    return [c?c+" plata cu cardul confirmată de shop (UNAS)":"", f?f+" factura plătită în Számlázz.hu":"", t?t+" confirmat de o colegă în Hub":""].filter(Boolean).join(" · "); };
+  const mLab=["Card","Transfer bancar"], mDat=[grp.card.length,grp.transfer.length], mCol=[C_GREEN,C_AMBER];
+  if(grp.other.length){ mLab.push("Altă metodă"); mDat.push(grp.other.length); mCol.push("#A8A29E"); }
   if(cctx("chMethod")) CH.method=new Chart(cctx("chMethod"),{type:"doughnut",
-    data:{labels:["Card","Transfer bancar","Factură plătită"],datasets:[{data:[nCard,nTr,nFact],backgroundColor:[C_GREEN,C_AMBER,C_BLUE],borderColor:"#fff",borderWidth:2}]},
+    data:{labels:mLab.map((l,i)=>l+" ("+mDat[i]+")"),datasets:[{data:mDat,backgroundColor:mCol,borderColor:"#fff",borderWidth:2}]},
     options:optDonut()});
+  const ME=$("#methodExpl");
+  if(ME) ME.innerHTML=`<li><b>Card – ${grp.card.length}</b>: clientul a plătit cu cardul pe site. Știm că e încasată din: ${proof(grp.card)||"—"}.</li>
+    <li><b>Transfer bancar – ${grp.transfer.length}</b>: clientul a ales plata prin bancă. Știm că e încasată din: ${proof(grp.transfer)||"—"}.</li>`+
+    (grp.other.length?`<li><b>Altă metodă – ${grp.other.length}</b>: ${proof(grp.other)}.</li>`:"");
 
   // 2b) Prețul Thermomix (600.000 Ft) în € în fiecare zi din luna curentă, la cursul MNB al zilei
   { const TMX=600000, now=new Date(), y=now.getFullYear(), mo=now.getMonth(), pad=n=>String(n).padStart(2,"0");
