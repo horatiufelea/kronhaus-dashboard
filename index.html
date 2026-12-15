@@ -2731,12 +2731,23 @@ async function loadProjects(){
 /* deschide taskul KH-n (din link); subtask → părintele; categorie privată → spațiul „Doar eu” */
 function openTaskByNo(n){
   let t = ALLTASKS.find(x=>+x.task_no===+n);
-  if(!t){ toast("Taskul KH-"+n+" nu există sau nu ai acces la el."); history.replaceState(null,"","#proiecte"); return; }
+  if(!t){ history.replaceState(null,"","#proiecte"); taskLinkMissing(n); return; }
   if(t.parent_id){ const par=ALLTASKS.find(x=>x.id===t.parent_id); if(par) t=par; }
   const pj = ALLPROJ.find(x=>x.id===t.project_id);
   const sp = pj && pj.is_private ? "me" : "team";
   if(sp!==PSPACE) setSpace(sp);
   openTask(TASKS.find(x=>x.id===t.id) || t);
+}
+/* link KH-n care nu se poate deschide: mesaj clar, care rămâne pe ecran (nu un toast de 2 secunde) */
+async function taskLinkMissing(n){
+  let st=""; try{ const r=await sb.rpc("task_link_status",{p_no:+n}); st=r.data||""; }catch(_){}
+  const why = st==="deleted" ? "a fost <b>șters</b> din Proiecte, de aceea linkul din Slack sau din email nu mai duce nicăieri."
+    : st==="private" ? "e într-o categorie <b>privată („Doar eu”)</b> a altei colege, deci doar ea îl vede. Roag-o să-l mute într-o categorie comună."
+    : "nu s-a găsit (poate a fost șters sau nu ai acces la el).";
+  const box=document.createElement("div"); box.className="scrim"; box.style.cssText="display:flex;align-items:center;justify-content:center;z-index:80;padding:20px";
+  box.innerHTML=`<div class="loginbox" style="max-width:380px"><div class="brand"><span class="dot">TM</span><b>KH-${+n} nu se poate deschide</b></div><p style="margin:10px 0 16px;line-height:1.5">Taskul KH-${+n} ${why}</p><button class="btn" style="width:100%">Am înțeles</button></div>`;
+  const close=()=>box.remove(); box.querySelector("button").onclick=close; box.addEventListener("click",e=>{ if(e.target===box) close(); });
+  document.body.appendChild(box);
 }
 let FILECNT = {};
 async function loadFileCounts(){
