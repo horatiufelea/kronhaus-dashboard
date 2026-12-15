@@ -4265,7 +4265,7 @@ const L_SRC_OPTS = ["site","google_ads","facebook","instagram","youtube","manual
 const L_PAID_MED = /^(cpc|ppc|paid|paid_?social|paid-social|lead_?ad|display|video|ads?|banner)$/;
 function lOrigin(l){ // discret, la cererea owner-ului (07.12): doar „Org” / „Ads …”, fără culori
   const u=l.utm||{}, m=String(u.medium||"").toLowerCase().trim();
-  if(lIsMeta(l)) return "Ads "+(l.source==="instagram"?"Instagram":"Facebook");
+  if(lIsMeta(l)) return (/^true$/i.test(String(u.organic||"")) ? "Org " : "Ads ")+(l.source==="instagram"?"Instagram":"Facebook");
   if(l.source==="manual") return "Manual";
   if(l.source==="google_ads") return "Ads Google";
   if(l.source==="google") return "Org";
@@ -4529,7 +4529,7 @@ async function lReadFile(f){
   const d = cnt("\t")>=cnt(",") && cnt("\t")>=cnt(";") ? "\t" : cnt(";")>cnt(",") ? ";" : ",";
   return lParseCSV(t, d);
 }
-const L_META_STD = new Set(["id","created_time","ad_id","ad_name","adset_id","adset_name","campaign_id","campaign_name","form_id","form_name","is_organic","platform","lead_status","inbox_url","full_name","first_name","last_name","phone_number","email","city","zip_code","post_code","street_address","state","province","country","created","date","name","phone","source","form","stage","owner","labels","lead_id"]);
+const L_META_STD = new Set(["e_mail_cim","email_cim","teljes_nev","telefonszam","id","created_time","ad_id","ad_name","adset_id","adset_name","campaign_id","campaign_name","form_id","form_name","is_organic","platform","lead_status","inbox_url","full_name","first_name","last_name","phone_number","email","city","zip_code","post_code","street_address","state","province","country","created","date","name","phone","source","form","stage","owner","labels","lead_id"]);
 function lMetaRows(aoa){
   const hi=aoa.slice(0,8).findIndex(r=>r.some(x=>/^(id|created_time|full_name|phone_number|email|lead_id)$/.test(lNormH(x))));
   if(hi<0) return null;
@@ -4544,13 +4544,14 @@ function lMetaRows(aoa){
     let name=g("full_name","name","nev","nume","teljes_nev");
     if(!name) name=[g("last_name","vezeteknev"), g("first_name","keresztnev")].filter(Boolean).join(" ");
     const phone=g("phone_number","phone","telefonszam","telefon").replace(/^p:/i,"").trim();
-    const email=g("email","e_mail").toLowerCase();
+    const email=g("email","e_mail","e_mail_cim","email_cim").toLowerCase();
     const city=g("city","varos","telepules","oras");
     const plat=g("platform").toLowerCase();
     const src = /^(ig|instagram)/.test(plat) ? "instagram" : "facebook";
     const formName=g("form_name","form");
     const fn=lNormH(formName);
-    const form = /demo|bemutat|kostol|fozes|show/.test(fn) ? "demo" : /tanacsad|consult|karrier|career|join|csatlakoz|munka|job|recrut/.test(fn) ? "consultant" : /kapcsolat|contact/.test(fn) ? "contact" : null;
+    const kind = t => /demo|bemutat|kostol|fozes|show/.test(t) ? "demo" : /tanacsad|consult|karrier|career|join|csatlakoz|munka|job|recrut/.test(t) ? "consultant" : /kapcsolat|contact/.test(t) ? "contact" : null;
+    const form = kind(fn) ?? kind(N.filter(k=>k && !L_META_STD.has(k) && !/^hozzajarulok|^consent|^acord/.test(k)).join("_"));
     const ct=g("created_time","created","date"); const cd=ct?new Date(ct):null;
     const addr=(g("street_address")||g("zip_code","post_code")) ? [g("street_address"), [g("zip_code","post_code"), city].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "";
     const extra=H.map((h,i)=>[h,N[i]]).filter(([h,k])=>k && !L_META_STD.has(k) && o[k]).map(([h,k])=>h.replace(/_/g," ").replace(/\s+/g," ").trim()+": "+o[k]);
