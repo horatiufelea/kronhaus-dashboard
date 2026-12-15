@@ -954,8 +954,7 @@
         <div class="chart-card cc-green"><h3><i data-ic="euro" data-s="16"></i> Prețul Thermomix în euro</h3>
           <p class="cnote" style="margin:-4px 0 8px">600.000 Ft în €, în fiecare zi din luna curentă, la cursul EUR/HUF al MNB</p>
           <div class="cbox" style="height:220px"><canvas id="chEurPrice"></canvas></div><div class="eprice" id="eurPriceNote"></div></div>
-        <div class="chart-card cc-green"><h3><i data-ic="arrow" data-s="16"></i> De la comandă la bani în cont</h3><div class="cbox"><canvas id="chFunnel"></canvas></div></div>
-        <div class="chart-card cc-amber"><h3><i data-ic="pin" data-s="16"></i> Comenzi pe oraș</h3><div class="cbox"><canvas id="chCity"></canvas></div></div>
+        <div class="chart-card cc-amber wide"><h3><i data-ic="pin" data-s="16"></i> Comenzi pe oraș</h3><div class="cbox"><canvas id="chCity"></canvas></div></div>
         <div class="chart-card cc-purple wide"><h3><i data-ic="euro" data-s="16"></i> Încasări pe zi</h3><div class="cbox"><canvas id="chDaily"></canvas></div></div>
       </div>
     </div>
@@ -2555,12 +2554,6 @@ function buildStats(){
   Chart.defaults.font.family=C_FONT;
   Chart.defaults.color=C_MUT;
   const real = ROWS.filter(r=>r.is_real);
-
-  // 1) Pâlnia: Reale → Facturate → Confirmate
-  const fReale=real.length, fFact=real.filter(r=>r.is_invoiced).length, fConf=real.filter(r=>r.is_confirmed_sale).length;
-  if(cctx("chFunnel")) CH.funnel=new Chart(cctx("chFunnel"),{type:"bar",
-    data:{labels:["Comandate","Cu factură","Încasate"],datasets:[{data:[fReale,fFact,fConf],backgroundColor:C_GREEN,borderRadius:4,barThickness:34}]},
-    options:optHbar()});
 
   // 2) Cum s-a confirmat plata (prioritate: card > factură > transfer)
   let nCard=0,nFact=0,nTr=0;
