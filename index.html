@@ -4811,6 +4811,22 @@ const L_FMAP = (()=>{ const DEMO={12:"sal",16:"given",17:"family",40:"email",9:"
     16:{4:"given",40:"family",37:"phone",39:"email",34:"city",23:"zip",31:"reason",30:"obs"},
     4:{3:"name",4:"phone",6:"email",34:"city",23:"zip",31:"reason",30:"obs"} }; })();
 const L_SAL = { "hölgy":"Doamna", "holgy":"Doamna", "úr":"Domnul", "ur":"Domnul", "mrs":"Doamna", "ms":"Doamna", "mr":"Domnul" };
+// Răspunsurile din formularele Meta (vin în maghiară, cu „_” în loc de spații) → română, ușor de citit
+const L_MQ=[[/mikor.*bemutat|bemutat.*mikor/i,"Când vrea demo"],[/l[aá]tt[aá]l.*thermomix|thermomix.*m[uű]k[oö]d[eé]s/i,"A mai văzut Thermomix funcționând"],
+  [/van.*thermomix|rendelkez.*thermomix|thermomix.*tulajdon/i,"Are deja Thermomix"],[/mikor.*h[ií]v|el[eé]rhet|id[oő]pont|melyik napszak/i,"Când poate fi sunat"],
+  [/mi[eé]rt|[eé]rdekel|mire haszn/i,"Ce o interesează"]];
+const L_MV={"csak erdeklodom":"doar se interesează","ezen a heten":"săptămâna asta","jovo heten":"săptămâna viitoare","ket heten belul":"în 2 săptămâni",
+  "ebben a honapban":"luna asta","jovo honapban":"luna viitoare","kesobb":"mai târziu","minel hamarabb":"cât mai repede","mielobb":"cât mai repede",
+  "hetvegen":"în weekend","hetkoznap":"în timpul săptămânii","delelott":"dimineața","delutan":"după-amiaza","este":"seara","barmikor":"oricând",
+  "igen":"da","nem":"nu","talan":"poate","true":"da","false":"nu"};
+function lMetaTr(x){
+  const m=String(x).match(/^(.+?):\s*(.*)$/); if(!m) return x.replace(/_/g," ");
+  const q=m[1].trim(), v=m[2].trim();
+  if(/^acord s[aă] fie contactat/i.test(q) || /hozz[aá]j[aá]rul|adatv[eé]delm/i.test(q)) return "";
+  const lab=(L_MQ.find(([re])=>re.test(q))||[])[1] || q.replace(/_/g," ").replace(/\?$/,"");
+  const k=v.toLowerCase().replace(/_/g," ").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+  return lab+": "+(L_MV[k] || v.replace(/_/g," "));
+}
 function lInfo(l){
   const r=l.raw||{}, ids=r.ids&&typeof r.ids==="object"?r.ids:null, map=L_FMAP[String(r.form_id||"")];
   const o={ other:[] };
@@ -4823,7 +4839,8 @@ function lInfo(l){
     const lines=String(l.message).split(String.fromCharCode(10)).filter(x=>x && !/^(Formular Meta|Adresă|Motiv|Disponibil):/.test(x));
     const dis=String(l.message).split(String.fromCharCode(10)).find(x=>/^Disponibil:/.test(x)); if(dis) o.obs=dis.replace(/^Disponibil:\s*/,"");
     const mot=String(l.message).split(String.fromCharCode(10)).find(x=>/^Motiv:/.test(x)); if(mot) o.reason=mot.replace(/^Motiv:\s*/,"");
-    if(lines.length) o.obs=[o.obs, ...lines].filter(Boolean).join(String.fromCharCode(10));
+    const tr=lines.map(lMetaTr).filter(Boolean);
+    if(tr.length) o.obs=[o.obs, ...tr].filter(Boolean).join(String.fromCharCode(10));
   }
   if(o.sal) o.salRo = L_SAL[o.sal.toLowerCase()] || o.sal;
   o.addr=[[o.street,o.house].filter(Boolean).join(" "), [o.zip, o.city||l.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
