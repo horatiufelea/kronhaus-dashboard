@@ -2586,7 +2586,7 @@ function buildStats(){
     if(N && pts.length){ const f=pts[0], l=pts[pts.length-1], mn=pts.reduce((a,b)=>b.e<a.e?b:a), mx=pts.reduce((a,b)=>b.e>a.e?b:a), dif=l.e-f.e;
       N.innerHTML=`<span>Azi: <b>${e2(l.e)}</b></span><span>La 1 ${now.toLocaleDateString("ro-RO",{month:"long"})}: <b>${e2(f.e)}</b></span>`+
         (pts.length>1?`<span class="${dif>=0?'up':'dn'}">${dif>=0?"▲ +":"▼ "}${e2(dif)} în luna aceasta</span>`:"")+
-        `<span>Minim: <b>${e2(mn.e)}</b> (${mn.d}) · Maxim: <b>${e2(mx.e)}</b> (${mx.d})</span>`; } }
+        `<span>Minim: <b>${e2(mn.e)}</b> (${lbl[mn.d-1]}) · Maxim: <b>${e2(mx.e)}</b> (${lbl[mx.d-1]})</span>`; } }
 
   // 3) Vânzări confirmate pe zi
   const byDay={}; real.filter(r=>r.is_confirmed_sale).forEach(r=>{ const d=r.order_day||"—"; byDay[d]=(byDay[d]||0)+1; });
