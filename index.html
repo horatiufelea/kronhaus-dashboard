@@ -4486,7 +4486,7 @@ function renderMarketing(){
   const spE=SP.reduce((t,x)=>t+toEur(x.cost,x.day),0), sp=spG+spM;
   const LD=(STAT_LEADS||[]).filter(l=>mInP(String(l.created_at||"").slice(0,10)));
   // owner 16.12: la Google nu știm sigur ce e reclamă și ce nu → vânzările și banii se socotesc din TOATE leadurile (le considerăm venite din campanii)
-  const AD=LD.filter(l=>lOrigin(l).startsWith("Ads")), sold=LD.filter(l=>l._sale&&l._sale.is_sale), soldAd=AD.filter(l=>l._sale&&l._sale.is_sale).length;
+  const AD=LD.filter(l=>lOrigin(l).startsWith("Ads")), sold=LD.filter(l=>l._sale&&l._sale.is_sale);
   const byKey={}; ROWS.forEach(r=>byKey[r.key]=r);
   const rev=sold.reduce((t,l)=>t+Number((byKey[l._sale.matched_order_key]||{}).sum_gross||0),0);
   const revE=sold.reduce((t,l)=>{ const o=byKey[l._sale.matched_order_key]; return t+(o?toEur(o.sum_gross,o.order_day):0); },0);
@@ -4494,7 +4494,7 @@ function renderMarketing(){
   $("#mKpis").innerHTML = [
     {n:ft(Math.round(sp)), l:"Cheltuit pe reclame", e:(sp?eurFmt(spE)+" · ":"")+"Google "+ft(Math.round(spG))+" · Meta "+ft(Math.round(spM)), c:"k-blue", i:"euro"},
     {n:wait?"…":LD.length, l:"Leaduri", e:wait?"":(LD.length&&sp?ft(Math.round(sp/LD.length))+" pe lead · ":"")+AD.length+" cu etichetă de reclamă · "+(LD.length-AD.length)+" fără", c:"k-green", i:"inbox"},
-    {n:wait?"…":sold.length, l:"Vânzări din leaduri", e:wait?"":(sold.length&&sp?ft(Math.round(sp/sold.length))+" pe vânzare · ":"")+pc(sold.length,LD.length)+"% din leaduri"+(sold.length?" · "+soldAd+" cu etichetă de reclamă":""), c:"k-purple", i:"check", bar:pc(sold.length,LD.length)},
+    {n:wait?"…":sold.length, l:"Vânzări din leaduri", e:wait?"":(sold.length&&sp?ft(Math.round(sp/sold.length))+" pe vânzare · ":"")+pc(sold.length,LD.length)+"% din leaduri", c:"k-purple", i:"check", bar:pc(sold.length,LD.length)},
     {n:ft(Math.round(rev)), l:"Bani din leaduri", e:(rev?eurFmt(revE)+" · ":"")+(sp?"fiecare 1 Ft cheltuit a adus "+(rev/sp).toLocaleString("ro-RO",{maximumFractionDigits:1})+" Ft":"fără cheltuieli în perioadă"), c:"k-amber", i:"megaphone"},
   ].map(k=>`<div class="kpi ${k.c}"><div class="n">${k.n}</div><div class="l">${ic(k.i,14)}${k.l}</div>${k.e?`<div class="e">${k.e}</div>`:''}${k.bar!==undefined?`<div class="kbar"><i style="width:${k.bar}%"></i></div>`:''}</div>`).join("");
 
