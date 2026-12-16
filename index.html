@@ -4264,7 +4264,7 @@ function renderAds(){
       ${tile(T.clk?ft(Math.round(T.ft/T.clk)):"—", "cost pe click"+(T.clk?" · "+eurFmt(T.eu/T.clk):""))}
       ${tile(nL, "leaduri în Hub · "+pct(nL,T.clk)+" din clicuri")}
       ${tile(nL?ft(Math.round(T.ft/nL)):"—", "cost pe lead"+(nL?" · "+eurFmt(T.eu/nL):""))}
-      ${tile(nS, nS?"vânzări · "+ft(Math.round(T.ft/nS))+" pe vânzare":"vânzări din reclame deocamdată")}
+      ${tile(nS, (nS?"vânzări din leadurile din reclamă · "+ft(Math.round(T.ft/nS))+" pe vânzare":"vânzări din leadurile din reclamă")+mLeadSalesAll())}
     </div>`;
 
   // tabelul pe dimensiunea aleasă
@@ -4320,6 +4320,11 @@ function renderAds(){
 // ===== Facebook / Instagram (Meta): cheltuiala din exportul / raportul Ads Manager — owner 15.12 =====
 const META_DIMS=[["campaign","Campanii"],["adset","Seturi de anunțuri"],["ad","Reclame"]];
 const mNorm = v => String(v||"").trim().toLowerCase().replace(/\s+/g," ");
+// toate vânzările din leaduri în perioada aleasă (orice sursă) — owner 16.12: „aici punem câte vânzări din leaduri”
+function mLeadSalesAll(){
+  const n=(STAT_LEADS||[]).filter(l=>mInP(String(l.created_at||"").slice(0,10)) && l._sale && l._sale.is_sale).length;
+  return "<br><strong style=\"color:var(--ink)\">"+n+"</strong> "+(n===1?"vânzare":"vânzări")+" din toate leadurile (și organice)";
+}
 function renderMetaAds(box){
   const inP = mInP;
   const ALL=(AD_SPEND||[]).filter(x=>x.platform==="meta"), S=ALL.filter(x=>inP(x.day));
@@ -4348,7 +4353,7 @@ function renderMetaAds(box){
       ${tile(T.imp?ft(Math.round(T.ft*1000/T.imp)):"—", "cost la 1000 de afișări"+(T.clk?" · "+ft(Math.round(T.ft/T.clk))+" pe click":""))}
       ${tile(nL, "leaduri în Hub"+(hasConv?" · Meta numără "+T.conv.toLocaleString("ro-RO",{maximumFractionDigits:0}):""))}
       ${tile(nL?ft(Math.round(T.ft/nL)):"—", "cost pe lead"+(nL?" · "+eurFmt(T.eu/nL):""))}
-      ${tile(nS, nS?"vânzări · "+ft(Math.round(T.ft/nS))+" pe vânzare":"vânzări din reclame deocamdată")}
+      ${tile(nS, (nS?"vânzări din leadurile din reclamă · "+ft(Math.round(T.ft/nS))+" pe vânzare":"vânzări din leadurile din reclamă")+mLeadSalesAll())}
     </div>`;
   const leadsOf = (camp, adset, ad) => leads.filter(l=>{ const u=l.utm||{};
     if(camp && mNorm(l.campaign||u.campaign)!==camp) return false;
