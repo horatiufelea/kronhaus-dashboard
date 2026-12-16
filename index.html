@@ -963,7 +963,7 @@
           <div class="cbox" style="height:280px"><canvas id="chMonthly"></canvas></div>
           <div id="monthlyTbl"></div></div>
         <div class="chart-card cc-green wide" id="leadSalesCard"><h3><i data-ic="megaphone" data-s="16"></i> Vânzări din leaduri online</h3>
-          <p class="cnote" style="margin:-4px 0 10px">Leadurile din modulul Leaduri (formularele de pe site, Google, Meta). Un lead e „vândut” când telefonul lui apare la o comandă încasată — la fel ca în Leaduri, nimic bifat de mână.</p>
+          <p class="cnote" style="margin:-4px 0 10px">Leadurile din modulul Leaduri (formularele de pe site, Google, Meta). Un lead e „vândut” când telefonul sau emailul lui apare la o comandă încasată — la fel ca în Leaduri, nimic bifat de mână.</p>
           <div id="leadSalesBox"><div class="empty">Se încarcă…</div></div></div>
         <div class="chart-card cc-amber wide"><h3><i data-ic="pin" data-s="16"></i> Thermomix-uri vândute pe oraș</h3><p class="cnote" style="margin:-4px 0 8px">Doar comenzile încasate, după orașul din adresa de facturare (Budapesta adunată, cartierele în detaliu la mouse) · primele 10 orașe</p><div class="cbox" style="height:300px"><canvas id="chCity"></canvas></div></div>
       </div>
@@ -1016,7 +1016,7 @@
     <div class="chart-grid">
       <div class="chart-card cc-green wide" id="adsCard"><h3><i data-ic="megaphone" data-s="16"></i> Reclame: pe ce se cheltuie banii și ce aduc</h3>
         <div class="seg" id="adsPlat" style="margin:2px 0 8px"><button data-p="google_ads" class="on">Google Ads</button><button data-p="meta">Facebook / Instagram</button></div>
-        <p class="cnote" id="adsSub">Cheltuiala vine automat din contul Google Ads (din oră în oră). Leadurile = formularele de pe site venite din reclamă; vânzare = telefonul leadului apare la o comandă încasată.</p>
+        <p class="cnote" id="adsSub">Cheltuiala vine automat din contul Google Ads (din oră în oră). Leadurile = formularele de pe site venite din reclamă; vânzare = telefonul sau emailul leadului apare la o comandă încasată.</p>
         <div id="adsBox"><div class="empty">Se încarcă…</div></div></div>
       <div class="chart-card cc-amber wide"><h3><i data-ic="flag" data-s="16"></i> Campanii</h3><div id="mCampaigns"></div></div>
       <div class="chart-card wide cc-ink">
@@ -2662,7 +2662,7 @@ async function loadStatLeads(){
   if(STAT_LEADS && Date.now()-STAT_LEADS_AT < 120000) return STAT_LEADS;
   const [a,b] = await Promise.all([
     sb.from("leads").select("id,name,phone,source,created_at,utm,external_id,form,campaign").limit(5000),
-    sb.from("v_lead_sale").select("lead_id,is_sale,matched_order_key,matched_order_day") ]);
+    sb.from("v_lead_sale").select("lead_id,is_sale,matched_order_key,matched_order_day,matched_by") ]);
   if(a.error) throw a.error;
   const sale={}; ((b&&!b.error&&b.data)||[]).forEach(x=>sale[x.lead_id]=x);
   STAT_LEADS = (a.data||[]).filter(l=>l.form!=="newsletter" && !statLeadIsTest(l)).map(l=>({ ...l, _sale: sale[l.id]||null }));
@@ -4236,8 +4236,8 @@ function renderAds(){
   if(AD_SPEND && AD_SPEND.error){ box.innerHTML='<div class="empty">Eroare: '+esc(AD_SPEND.error)+'</div>'; return; }
   document.querySelectorAll("#adsPlat button").forEach(b=>{ b.classList.toggle("on", b.dataset.p===ADS_PLAT); b.onclick=()=>{ ADS_PLAT=b.dataset.p; ADS_ALL=false; renderAds(); }; });
   const sub=$("#adsSub"); if(sub) sub.textContent = ADS_PLAT==="meta"
-    ? "Cheltuiala vine din raportul Meta Ads Manager (contul Thermomix_HUN). Leadurile = formularele Meta și formularele de pe site venite din reclamele Facebook/Instagram; vânzare = telefonul leadului apare la o comandă încasată."
-    : "Cheltuiala vine automat din contul Google Ads (din oră în oră). Leadurile = formularele de pe site venite din reclamă; vânzare = telefonul leadului apare la o comandă încasată.";
+    ? "Cheltuiala vine din raportul Meta Ads Manager (contul Thermomix_HUN). Leadurile = formularele Meta și formularele de pe site venite din reclamele Facebook/Instagram; vânzare = telefonul sau emailul leadului apare la o comandă încasată."
+    : "Cheltuiala vine automat din contul Google Ads (din oră în oră). Leadurile = formularele de pe site venite din reclamă; vânzare = telefonul sau emailul leadului apare la o comandă încasată.";
   if(ADS_PLAT==="meta") return renderMetaAds(box);
   const inP = mInP;
   const S=(AD_SPEND||[]).filter(x=>x.platform==="google_ads" && inP(x.day));
@@ -4768,7 +4768,7 @@ const lCampLbl = c => { c=String(c||"").trim(); if(!c) return ""; return AD_CAMP
 const L_FORM = { demo:"Cerere demo", consultant:"Vrea să fie consultant", contact:"Contact" };   // newsletter-ul NU e lead (nu se mai primește)
 const lFormLbl = f => L_FORM[f] || f || "";
 const lWork = l => l.form!=="newsletter";      // newsletter-ul nu intră la „noi / nealocate”
-const L_SALE_TIP = "Se completează singur din comenzi: telefonul lead-ului e găsit la o comandă încasată (factură plătită, card sau transfer confirmat). Nu se poate modifica de mână.";
+const L_SALE_TIP = "Se completează singur din comenzi: telefonul sau emailul lead-ului e găsit la o comandă încasată (factură plătită, card sau transfer confirmat). Nu se poate modifica de mână.";
 let LEADS = [], LEADS_AT = null, LF = { st:"all", src:"", who:"", form:"", camp:"", q:"" }, LDR_OPEN = false;
 // consultanții vin din lista „Consultanți” (tabelul consultants); leadul ține emailul consultantului
 let L_CONS = [];
@@ -4793,7 +4793,7 @@ async function leadCount(){
 async function loadLeads(){
   const [a,b,c,d,e] = await Promise.all([
     sb.from("leads").select("*").order("created_at",{ascending:false}).limit(3000),
-    sb.from("v_lead_sale").select("lead_id,is_sale,matched_order_key,matched_order_day"),
+    sb.from("v_lead_sale").select("lead_id,is_sale,matched_order_key,matched_order_day,matched_by"),
     sb.from("v_lead_name_hint").select("lead_id,order_key"),
     sb.from("consultants").select("name,email,phone").order("name"),
     sb.from("ad_campaigns").select("campaign_id,name")
@@ -4853,7 +4853,7 @@ function lInfo(l){
 }
 function lSaleCell(l){
   const s=l._sale;
-  if(lIsSale(l)) return `<span class="lsale yes" title="${esc(L_SALE_TIP)}">${ic("lock",12)} Vândut</span><div class="em"><a href="#" data-ord="${esc(s.matched_order_key)}">comanda ${esc(s.matched_order_key)}</a>${s.matched_order_day?" · "+fdt(s.matched_order_day):""}</div>`;
+  if(lIsSale(l)) return `<span class="lsale yes" title="${esc(L_SALE_TIP)}">${ic("lock",12)} Vândut</span><div class="em"><a href="#" data-ord="${esc(s.matched_order_key)}">comanda ${esc(s.matched_order_key)}</a>${s.matched_order_day?" · "+fdt(s.matched_order_day):""}${s.matched_by?" · după "+esc(s.matched_by):""}</div>`;
   return `<span class="lsale" title="${esc(L_SALE_TIP)}">${ic("lock",12)} ${s?"Încă nu":"—"}</span>`
     + (l._hint.length ? `<div class="lhint" title="Există o comandă încasată pe același nume, dar cu alt telefon. NU se socotește vânzare — doar un indiciu de verificat.">același nume la comanda ${esc(l._hint[0])}?</div>` : "");
 }
