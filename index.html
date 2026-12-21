@@ -2068,9 +2068,9 @@ async function csCall(payload){
 }
 let CS_CHECK=null;   // legătura cu căsuța office@ (verificată o dată pe sesiune)
 async function loadConsultants(){
-  if(!IS_ADMIN){ $("#csTop").innerHTML=""; $("#csTpl").innerHTML=""; $("#csLog").innerHTML=""; $("#csWrap").innerHTML='<div class="empty">Pagina e deocamdată doar pentru administrator.</div>'; return; }
+  if(!IS_ADMIN && !CAN_CONS){ $("#csTop").innerHTML=""; $("#csTpl").innerHTML=""; $("#csLog").innerHTML=""; $("#csWrap").innerHTML='<div class="empty">Nu aveți acces la lista consultanților.</div>'; return; }
   if(CONS===null) $("#csWrap").innerHTML='<div class="empty">Se încarcă…</div>';
-  if(CS_CHECK===null){ CS_CHECK={ pending:true }; csCall({ check:true }).then(j=>{ CS_CHECK=j; }).catch(e=>{ CS_CHECK={ ok:false, error:e.message }; }).finally(()=>{ if(activeMod==="consultanti" && CONS) renderConsultants(); }); }
+  if(IS_ADMIN && CS_CHECK===null){ CS_CHECK={ pending:true }; csCall({ check:true }).then(j=>{ CS_CHECK=j; }).catch(e=>{ CS_CHECK={ ok:false, error:e.message }; }).finally(()=>{ if(activeMod==="consultanti" && CONS) renderConsultants(); }); }
   const [c,st,l,bc] = await Promise.all([
     sb.from("consultants").select("*").order("name"),
     sb.from("app_settings").select("key,value,updated_at,updated_by").in("key",["consultant_emails","consultant_email_tpl"]),
@@ -2095,8 +2095,11 @@ function csRows(){
 function renderConsultants(){
   const on=!!CS_SET.enabled, rows=csRows();
   const missing=rows.filter(r=>!r.c || !csEmailOk(r.c.email)).filter(r=>r.n>0 && !/head office/i.test(r.name)).length;
-  const nc=$("#navCntCons"); if(nc){ nc.textContent=IS_ADMIN&&missing?missing:""; nc.classList.toggle("warn", IS_ADMIN&&missing>0); nc.title=missing?missing+" consultanți fără email":""; }
-  document.querySelectorAll("#modConsultanti .csadm").forEach(x=>x.classList.toggle("hidden", !IS_ADMIN));
+  const nc=$("#navCntCons"); if(nc){ nc.textContent=CAN_CONS&&missing?missing:""; nc.classList.toggle("warn", CAN_CONS&&missing>0); nc.title=missing?missing+" consultanți fără email":""; }
+  document.querySelectorAll("#modConsultanti .csadm").forEach(x=>x.classList.toggle("hidden", !CAN_CONS));
+  // emailurile automate și informările rămân doar la administrator; ceilalți văd doar lista
+  document.querySelectorAll('#csTabs [data-cs="auto"], #csTabs [data-cs="news"]').forEach(b=>b.classList.toggle("hidden", !IS_ADMIN));
+  if(!IS_ADMIN) CS_TAB="list";
   $("#csTop").innerHTML = `<div class="chart-card cssw ${on?'on':''}">
     <div class="csswt"><h3>${ic("mail",16)} Email automat către consultant când comanda pleacă în livrare</h3>
       <p class="cnote">Când o comandă trece în UNAS în starea <b>„Kiszállítás”</b>, consultantul ales de client primește un email în maghiară (șablonul de mai jos). Pleacă de pe <b>office@kronhaus.hu</b>, iar dacă consultantul răspunde, răspunsul ajunge tot acolo. Fiecare comandă — o singură dată.</p>
@@ -2106,12 +2109,12 @@ function renderConsultants(){
       <button class="btn ghost sm" id="csTest">${ic("mail",14)}Trimite-mi un email de test</button>`:''}</div></div>
     ${CS_CHECK && CS_CHECK.ok===false ? `<div class="hint cserr" style="margin-bottom:12px">${ic("alert",16)}<span><b>Emailurile nu pot pleca încă de pe office@kronhaus.hu.</b> ${esc(CS_CHECK.error||"")}</span></div>`
       : CS_CHECK && CS_CHECK.ok ? `<p class="cnote" style="margin:-6px 0 12px">${ic("check",13)} Legătura cu căsuța <b>${esc(CS_CHECK.from||"office@kronhaus.hu")}</b> funcționează.</p>` : ''}
-    ${IS_ADMIN&&missing?`<div class="hint" style="margin-bottom:12px">${ic("alert",16)}<span><b>${missing} ${missing===1?'consultant are':'consultanți au'} comenzi, dar nu ${missing===1?'are':'au'} email</b> — nu vor primi nimic până nu completați emailul (sau importați lista din Excel).</span></div>`:''}`;
+    ${CAN_CONS&&missing?`<div class="hint" style="margin-bottom:12px">${ic("alert",16)}<span><b>${missing} ${missing===1?'consultant are':'consultanți au'} comenzi, dar nu ${missing===1?'are':'au'} email</b> — nu vor primi nimic până nu completați emailul (sau importați lista din Excel).</span></div>`:''}`;
   const q=csNorm(CSQ);
   const L=rows.filter(r=>!q || csNorm([r.name, r.c&&r.c.email, r.c&&r.c.phone].join(" ")).includes(q));
   const withMail=(CONS||[]).filter(c=>csEmailOk(c.email)).length;
   $("#csWrap").innerHTML = L.length ? `<div class="tscroll"><table class="itable cstable">
-    <thead><tr><th>Consultant <span class="lmuted" style="font-weight:400">(cum apare în UNAS)</span></th><th>Email</th><th>Telefon</th><th class="r">Comenzi</th><th class="r">Încasate</th><th class="r">Bani încasați</th><th>Ultimul email</th><th>Primește email</th>${IS_ADMIN?'<th></th>':''}</tr></thead>
+    <thead><tr><th>Consultant <span class="lmuted" style="font-weight:400">(cum apare în UNAS)</span></th><th>Email</th><th>Telefon</th><th class="r">Comenzi</th><th class="r">Încasate</th><th class="r">Bani încasați</th><th>Ultimul email</th><th>Primește email</th>${CAN_CONS?'<th></th>':''}</tr></thead>
     <tbody>${L.map(r=>{ const c=r.c, em=c&&c.email, ok=csEmailOk(em);
       return `<tr data-n="${esc(r.name)}">
         <td><div class="nm">${esc(r.name)}</div>${!c?'<div class="sub2 c-warn">nu e încă în listă</div>':''}${c&&c.notes?`<div class="sub2">${esc(c.notes)}</div>`:''}</td>
@@ -2121,7 +2124,7 @@ function renderConsultants(){
         <td class="r">${r.ft?ft(r.ft)+`<div class="sub2">${eurFmt(r.eu)}</div>`:'<span class="lmuted">—</span>'}</td>
         <td>${r.last?ago(r.last):'<span class="lmuted">—</span>'}</td>
         <td>${!c||!ok?'<span class="chip c-grey">nu (fără email)</span>':c.notify?'<span class="chip c-ok">da</span>':'<span class="chip c-grey">oprit</span>'}</td>
-        ${IS_ADMIN?`<td><div class="tmact"><button class="btn ghost sm" data-edit>${c?'Editează':'Adaugă email'}</button></div></td>`:''}</tr>`; }).join("")}</tbody></table></div>
+        ${CAN_CONS?`<td><div class="tmact"><button class="btn ghost sm" data-edit>${c?'Editează':'Adaugă email'}</button></div></td>`:''}</tr>`; }).join("")}</tbody></table></div>
     <p class="cnote" style="margin-top:8px">${(CONS||[]).length} în listă · ${withMail} cu email. Numele trebuie să fie scris exact ca în lista din UNAS (cum îl alege clientul la „Kapcsolattartó”). Cifrele vin din comenzile reale.</p>`
     : '<div class="empty">Niciun consultant găsit.</div>';
   $("#csWrap").querySelectorAll("tr[data-n]").forEach(tr=>{ const b=tr.querySelector("[data-edit]"); if(b) b.onclick=()=>{ const n=tr.dataset.n; csForm((CONS||[]).find(c=>c.name===n)||{ name:n }); }; });
@@ -2378,7 +2381,7 @@ async function loadTeamAdmin(){
         <td>${m?`<b>${esc(m.first_name)}</b>`:'<span class="lmuted">— nu e în liste</span>'}</td>
         <td>${esc(u?u.email:m.email)}</td>
         <td>${m&&m.role==="admin"?'<span class="chip c-ok">Administrator</span>':'Coleg'}</td>
-        <td>${!m?'—':m.role==="admin"?'<span class="lmuted">toate</span>':!Array.isArray(m.modules)?'toate':m.modules.length?`<span class="tmmods">${MOD_LIST.filter(([k])=>m.modules.includes(k)).map(([,t])=>esc(t)).join(", ")}</span>`:'<span class="chip c-warn">niciunul</span>'}</td>
+        <td>${!m?'—':m.role==="admin"?'<span class="lmuted">toate</span>':!Array.isArray(m.modules)?'toate':m.modules.length?`<span class="tmmods">${MOD_LIST.filter(([k])=>m.modules.includes(k)).map(([,t])=>esc(t)).join(", ")}</span>`:'<span class="chip c-warn">niciunul</span>'}${m&&m.role!=="admin"&&m.can_consultants?'<div class="sub2">+ Consultanți (modifică lista)</div>':''}</td>
         <td>${lastIn(u)}</td>
         <td>${sl}</td>
         <td>${!u?'<span class="chip c-warn">fără cont</span>':b?'<span class="chip c-err">blocat</span>':'<span class="chip c-ok">activ</span>'}</td>
@@ -2411,8 +2414,12 @@ function openModsForm(m){
     <div class="body">
       <label class="tmchk tmall"><input type="checkbox" id="mdAll" ${all?"checked":""}> <b>Toate modulele</b> <span class="lmuted">(și cele adăugate pe viitor)</span></label>
       <div id="mdList" class="tmchks">${MOD_LIST.map(([k,t])=>`<label class="tmchk"><input type="checkbox" value="${k}" ${cur.includes(k)?"checked":""}> ${esc(t)}</label>`).join("")}</div>
+      <div style="border-top:1px solid var(--line,#e3e8e5);margin-top:12px;padding-top:12px">
+        <label class="tmchk"><input type="checkbox" id="mdCons" ${m.can_consultants?"checked":""}> <b>Consultanți</b> — poate adăuga și modifica lista consultanților</label>
+        <p class="cnote" style="margin:4px 0 0 24px">Separat de „Toate modulele”: se dă doar cui bifați aici. Consultanții din listă sunt cei care apar și la Leaduri, la alegerea consultantului. Emailurile automate și informările către consultanți rămân doar la administrator.</p>
+      </div>
       <p class="cnote" style="margin-top:10px">Colegul vede în meniu doar modulele bifate; restul sunt blocate și în baza de date, nu doar ascunse.
-        <br>Atenție: <b>Marketing</b> și <b>Leaduri</b> arată și comenzile (de unde vin vânzările, ce lead a devenit comandă). Consultanți și Echipă rămân doar pentru administrator.</p>
+        <br>Atenție: <b>Marketing</b> și <b>Leaduri</b> arată și comenzile (de unde vin vânzările, ce lead a devenit comandă). Echipa rămâne doar pentru administrator.</p>
       <div class="actions"><button class="btn go" id="mdSave">Salvează</button></div>
       <div class="err" id="mdErr"></div>
     </div>`;
@@ -2427,6 +2434,9 @@ function openModsForm(m){
     q("#mdSave").disabled=true; q("#mdErr").textContent="";
     const { error } = await sb.rpc("set_member_modules", { p_email:m.email, p_modules: a ? null : list });
     if(error){ q("#mdErr").textContent=error.message; q("#mdSave").disabled=false; return; }
+    const cons=q("#mdCons").checked;
+    if(cons!==!!m.can_consultants){ const r2=await sb.rpc("set_member_consultants", { p_email:m.email, p_on:cons });
+      if(r2.error){ q("#mdErr").textContent=r2.error.message; q("#mdSave").disabled=false; return; } }
     toast("Drepturi salvate ✓ — se aplică la următoarea deschidere a Hub-ului de către "+m.first_name);
     close(); await loadTeam(); loadTeamAdmin();
   };
@@ -2818,9 +2828,9 @@ const recurNext = (rule, due) => { if(!rule) return ""; const t0=todayISO(); let
 const prLbl = t => (t.priority==="high" && t.urgency) ? "Urgent "+t.urgency+"/5"
   : (t.priority==="recurring" && t.recur_rule) ? "↻ Recurent "+RECUR_L[t.recur_rule] : (T_PRIO[t.priority]||"Normal");
 // colegii vin din tabelul team_members (pagina Echipă); lista de mai jos e doar rezervă dacă tabelul nu răspunde
-let TEAM = ["Horatiu","Floriana","Alina","Karola","Diana","Office"], TEAM_ROWS = [], IS_ADMIN = false, MY_MODS = null;
+let TEAM = ["Horatiu","Floriana","Alina","Karola","Diana","Office"], TEAM_ROWS = [], IS_ADMIN = false, MY_MODS = null, CAN_CONS = false;
 const MOD_LIST = [["comenzi","Comenzi"],["facturi","Facturi"],["proiecte","Proiecte"],["marketing","Marketing"],["leaduri","Leaduri"],["contracte","Contracte"]];
-const canMod = m => (m==="echipa"||m==="consultanti") ? IS_ADMIN : (MY_MODS===null || MY_MODS.includes(m));
+const canMod = m => m==="echipa" ? IS_ADMIN : m==="consultanti" ? (IS_ADMIN||CAN_CONS) : (MY_MODS===null || MY_MODS.includes(m));
 const firstMod = () => (MOD_LIST.find(([k])=>canMod(k))||["comenzi"])[0];
 const hasProj = r => r.role==="admin" || !Array.isArray(r.modules) || r.modules.includes("proiecte");
 async function loadTeam(){
@@ -2831,9 +2841,10 @@ async function loadTeam(){
     IS_ADMIN = data.some(r=>r.email===ME.email && r.role==="admin" && r.active);
     const me = data.find(r=>String(r.email||"").toLowerCase()===ME.email);
     MY_MODS = (IS_ADMIN || !me || !Array.isArray(me.modules)) ? null : me.modules;
+    CAN_CONS = IS_ADMIN || !!(me && me.active && me.can_consultants);   // dreptul „Consultanți” (owner 21.12): vede și modifică lista
   }catch(e){ /* rămâne lista de rezervă */ }
   const nb=$("#navTeam"); if(nb) nb.classList.toggle("hidden", !IS_ADMIN);
-  const ncs=$("#navCons"); if(ncs) ncs.classList.toggle("hidden", !IS_ADMIN);     // Consultanți: deocamdată doar administratorul (cererea owner-ului)
+  const ncs=$("#navCons"); if(ncs) ncs.classList.toggle("hidden", !(IS_ADMIN||CAN_CONS));     // Consultanți: adminul + cine are dreptul bifat în Echipă
   MOD_LIST.forEach(([k])=>{ const b=document.querySelector(`#modnav button[data-mod="${k}"]`); if(b) b.classList.toggle("hidden", !canMod(k)); });
 }
 
