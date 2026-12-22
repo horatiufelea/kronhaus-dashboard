@@ -4793,7 +4793,7 @@ function lOrigin(l){ // discret, la cererea owner-ului (07.12): doar „Org” /
   if(l.source==="google") return "Org";
   const net={facebook:"Facebook",instagram:"Instagram",youtube:"YouTube"}[l.source];
   if(net) return L_PAID_MED.test(m) ? "Ads "+net : (m==="organic"||m==="social") ? "Org" : net;
-  return "Org";
+  return "Site (organic sau Google Ads)";   // fără etichetă: nu se știe sigur (owner 22.12)
 }
 const lCampLbl = c => { c=String(c||"").trim(); if(!c) return ""; return AD_CAMPS[c] || (/^\d+$/.test(c) ? "Campanie #"+c : c); };
 // formularele de pe site (hungary.vorwerk-thermomix.com): demo, recrutare consultanți, contact
