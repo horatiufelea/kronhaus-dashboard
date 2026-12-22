@@ -4783,6 +4783,8 @@ const lShowSrc = l => (!l.source || l.source==="google") ? "site" : l.source;
 // owner 22.12: în filtru, Organic și Google Ads sunt UN singur grup — fără etichetă nu înseamnă sigur organic (poate fi reclamă cu sursa pierdută)
 const L_SRC_OPTS = ["site","facebook","instagram","youtube","manual"];
 const lSrcGrp = l => { const k=lShowSrc(l); return k==="google_ads" ? "site" : k; };
+// filtrul de campanii: tot ce vine de pe site (cu sau fără campanie Google) = un grup; campaniile se pot alege și separat
+const lCampIn = (l,v) => { const c=String(l.campaign||"").trim(); return v==="__site" ? lSrcGrp(l)==="site" : v==="__none" ? !c && lSrcGrp(l)!=="site" : c===v; };
 const lSrcGrpLbl = k => k==="site" ? "Site (organic + Google Ads)" : L_SRC[k];
 const L_PAID_MED = /^(cpc|ppc|paid|paid_?social|paid-social|lead_?ad|display|video|ads?|banner)$/;
 function lOrigin(l){ // discret, la cererea owner-ului (07.12): doar „Org” / „Ads …”, fără culori
@@ -4929,12 +4931,13 @@ function renderLeads(){
   $("#lForm").innerHTML = '<option value="">Toate formularele</option>'+forms.map(f=>`<option value="${esc(f)}" ${LF.form===f?"selected":""}>${esc(lFormLbl(f))} (${LEADS.filter(l=>l.form===f).length})</option>`).join("");
   $("#lForm").classList.toggle("fon", !!LF.form);
   const camps=[...new Set(LEADS.map(l=>String(l.campaign||"").trim()).filter(Boolean))].sort((x,y)=>lCampLbl(x).localeCompare(lCampLbl(y)));
-  $("#lCamp").innerHTML = '<option value="">Toate campaniile</option>'+`<option value="__none" ${LF.camp==="__none"?"selected":""}>Fără campanie (${LEADS.filter(l=>!String(l.campaign||"").trim()).length})</option>`
+  $("#lCamp").innerHTML = '<option value="">Toate campaniile</option>'+`<option value="__site" ${LF.camp==="__site"?"selected":""}>${lSrcGrpLbl("site")} – ${LEADS.filter(l=>lCampIn(l,"__site")).length}</option>`
+    + (LEADS.some(l=>lCampIn(l,"__none")) ? `<option value="__none" ${LF.camp==="__none"?"selected":""}>Alte leaduri fără campanie (${LEADS.filter(l=>lCampIn(l,"__none")).length})</option>` : "")
     + camps.map(c=>`<option value="${esc(c)}" ${LF.camp===c?"selected":""}>${esc(lCampLbl(c))} (${LEADS.filter(l=>String(l.campaign||"").trim()===c).length})</option>`).join("");
   $("#lCamp").classList.toggle("fon", !!LF.camp);
   const q=LF.q.trim().toLowerCase(), qd=q.replace(/\D/g,"");
   const base = LEADS.filter(l=>(!LF.src || lSrcGrp(l)===LF.src) && (!LF.form || l.form===LF.form)
-    && (!LF.camp || (LF.camp==="__none" ? !String(l.campaign||"").trim() : String(l.campaign||"").trim()===LF.camp))
+    && (!LF.camp || lCampIn(l,LF.camp))
     && (!LF.who || (LF.who==="__none" ? !l.assigned_to : String(l.assigned_to||"").toLowerCase()===LF.who))
     && (!q || [l.name,l.email,l.city,l.campaign,lCampLbl(l.campaign),l.note,l.message].join(" ").toLowerCase().includes(q) || (qd.length>=4 && String(l.phone||"").replace(/\D/g,"").includes(qd))));
   const cnt = k => k==="all" ? base.length : k==="sale" ? base.filter(lIsSale).length : base.filter(l=>l.status===k).length;
