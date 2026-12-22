@@ -99,6 +99,7 @@
   .phead0 .psub{margin:0;color:var(--muted);font-size:13.5px}
   .phead0 .spacer{flex:1}
   .wrap{max-width:1240px}
+  .wrap:has(#modLeaduri:not(.hidden)){max-width:1520px}   /* lista de leaduri folosește și ecranele late */
 
   .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
   .toolbar .grow{flex:1;min-width:200px;max-width:380px}
@@ -155,6 +156,23 @@
   .lobsbox b{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
   .ldnote{font-size:12px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #lSeg{flex-wrap:wrap}
+  /* vedere compactă: un lead = un rând */
+  .ltbl.lc{font-size:13px}
+  .ltbl.lc th{padding:8px 7px;white-space:nowrap}
+  .ltbl.lc th:first-child,.ltbl.lc td:first-child{padding-left:12px}
+  .ltbl.lc .lcw{width:100%;min-width:185px;max-width:0}   /* „Ce a scris” ia tot locul rămas */
+  .ltbl.lc td{padding:4px 7px;height:38px;vertical-align:middle;white-space:nowrap}
+  .ltbl.lc select{height:28px;padding:2px 6px;font-size:12.5px;min-width:0}
+  .ltbl.lc select[data-k="assigned_to"]{width:142px}
+  .ltbl.lc select[data-k="status"]{width:140px}
+  .ltbl.lc .nm,.ltbl.lc .lans{overflow:hidden;text-overflow:ellipsis}
+  .ltbl.lc .nm{max-width:160px}
+  .ltbl.lc .lans{font-size:12.5px;color:var(--muted)}
+  .ltbl.lc .ldnote{max-width:85px}
+  @media (min-width:1700px){ .ltbl.lc .ldnote{max-width:140px} .ltbl.lc .nm{max-width:210px} .ltbl.lc select[data-k="assigned_to"]{width:185px} }
+  .ltbl.lc .lno{font-size:12px;color:var(--faint);cursor:help}
+  .ltbl.lc .lsale{padding:1px 8px}
+  .ltbl.lc .em{display:inline;margin-left:6px}
   .lsalebox{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;background:var(--greybg)}
   .lsalebox.yes{background:var(--okbg);border-color:#CDE7D6}
   .lsalebox .ico{flex-shrink:0;margin-top:2px}
@@ -1101,7 +1119,7 @@
       <select id="lCamp" style="width:auto"></select>
       <label class="btn ghost" id="lImpLbl" title="Leadurile din formularele Facebook/Instagram (Instant Forms): în Meta → Instant Forms → Download, apoi alegeți fișierul aici"><i data-ic="file"></i>Import din Meta<input type="file" id="lFile" accept=".csv,.tsv,.txt,.xlsx,.xls" hidden></label>
     </div>
-    <div class="toolbar"><div class="seg" id="lSeg"></div></div>
+    <div class="toolbar"><div class="seg" id="lSeg"></div><div class="seg" id="lView" style="margin-left:auto"><button data-v="c" title="Un lead pe un singur rând">Compact</button><button data-v="d" title="Cu email, oraș și tot ce a scris clientul">Detaliat</button></div></div>
     <div id="lWrap"></div>
   </div>
   <div id="modContracte" class="hidden">
@@ -4830,7 +4848,7 @@ const L_SAL = { "hölgy":"Doamna", "holgy":"Doamna", "úr":"Domnul", "ur":"Domnu
 const L_MQ=[[/mikor.*bemutat|bemutat.*mikor/i,"Când vrea demo"],[/l[aá]tt[aá]l.*thermomix|thermomix.*m[uű]k[oö]d[eé]s/i,"A mai văzut Thermomix funcționând"],
   [/van.*thermomix|rendelkez.*thermomix|thermomix.*tulajdon/i,"Are deja Thermomix"],[/mikor.*h[ií]v|el[eé]rhet|id[oő]pont|melyik napszak/i,"Când poate fi sunat"],
   [/mi[eé]rt|[eé]rdekel|mire haszn/i,"Ce o interesează"]];
-const L_MV={"csak erdeklodom":"doar se interesează","ezen a heten":"săptămâna asta","jovo heten":"săptămâna viitoare","ket heten belul":"în 2 săptămâni",
+const L_MV={"csak erdeklodom":"doar se interesează","ezen a heten":"săptămâna asta","jovo heten":"săptămâna viitoare","ket heten belul":"în 2 săptămâni","a kovetkezo 2 hetben":"în următoarele 2 săptămâni","a kovetkezo ket hetben":"în următoarele 2 săptămâni",
   "ebben a honapban":"luna asta","jovo honapban":"luna viitoare","kesobb":"mai târziu","minel hamarabb":"cât mai repede","mielobb":"cât mai repede",
   "hetvegen":"în weekend","hetkoznap":"în timpul săptămânii","delelott":"dimineața","delutan":"după-amiaza","este":"seara","barmikor":"oricând",
   "igen":"da","nem":"nu","talan":"poate","true":"da","false":"nu"};
@@ -4869,6 +4887,30 @@ function lSaleCell(l){
     + (l._hint.length ? `<div class="lhint" title="Există o comandă încasată pe același nume, dar cu alt telefon. NU se socotește vânzare — doar un indiciu de verificat.">același nume la comanda ${esc(l._hint[0])}?</div>` : "");
 }
 
+let LVIEW = (()=>{ try{ return localStorage.getItem("kh_leads_view")==="d" ? "d" : "c"; }catch(e){ return "c"; } })();   // c = compact (implicit), d = detaliat
+const lObs = l => { const i=lInfo(l); return [i.reason,i.obs].filter(Boolean).join(" — "); };
+// răspunsurile din formular pe un singur rând, cu etichete scurte
+const lObsShort = t => t.split(/\n+/).map(x=>x.replace(/^Când vrea demo: doar se interesează/,"Doar se interesează").replace(/^Când vrea demo:/,"Demo").replace("în următoarele 2 săptămâni","în 2 săpt.")
+  .replace("A mai văzut Thermomix funcționând: da","a văzut TM").replace("A mai văzut Thermomix funcționând: nu","n-a văzut TM").trim()).filter(Boolean).join(" · ");
+const L_FSHORT = { demo:"Demo", consultant:"Consultant", contact:"Contact" };
+const lWhenShort = ts => { if(!ts) return "—"; const d=new Date(ts), p=n=>String(n).padStart(2,"0"); return p(d.getDate())+"."+p(d.getMonth()+1)+" "+p(d.getHours())+":"+p(d.getMinutes()); };
+function lRowCompact(l, withNote){
+  const t=lObs(l), s=l._sale, lock=lWhoLocked(l);
+  const sale = lIsSale(l)
+    ? `<a href="#" class="lsale yes" style="text-decoration:none;cursor:pointer" data-ord="${esc(s.matched_order_key)}" title="Deschide comanda ${esc(s.matched_order_key)}${s.matched_by?" (găsită după "+esc(s.matched_by)+")":""}">${ic("lock",12)} Vândut</a>`
+    : l._hint.length ? `<span class="lno c-warn" title="Același nume la comanda ${esc(l._hint[0])}, dar cu alt telefon și alt email. Nu se socotește vânzare — de verificat.">același nume?</span>`
+    : `<span class="lno" title="${esc(L_SALE_TIP)}">${s?"încă nu":"—"}</span>`;
+  return `<tr data-id="${esc(l.id)}" class="${l.status==='nou'?'lnew':''}">
+      <td class="day" title="${esc(lWhen(l.created_at))}">${lWhenShort(l.created_at)}</td>
+      <td><div class="nm" title="${esc([lName(l),l.email,l.city].filter(Boolean).join(" · "))}">${esc(lName(l))}</div></td>
+      <td>${l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">${esc(l.phone)}</a>`:`<span class="lmuted">${esc(l.email||"—")}</span>`}</td>
+      <td class="lcw"><div class="lans" title="${esc(t)}">${esc(lObsShort(t))}</div></td>
+      <td>${[lListSrc(l), `<span class="day" title="${esc(lFormLbl(l.form))}">${esc(L_FSHORT[l.form]||lFormLbl(l.form))}</span>`].filter(Boolean).join(" ")}</td>
+      <td><select data-k="assigned_to" ${lock?`disabled title="${esc(L_NEED_OFFICE)}"`:""}>${lock?'<option value="">după „Sunat Office”</option>':lWhoOpts(l.assigned_to)}</select></td>
+      <td><select data-k="status" class="lst-${esc(l.status)}" ${l.demo_at?`title="Demo: ${esc(lWhen(l.demo_at))}"`:""}>${L_STATUS.map(([k,t])=>`<option value="${k}" ${l.status===k?"selected":""}>${k==="demo_programat"&&l.status===k&&l.demo_at?"Demo "+lWhenShort(l.demo_at):t}</option>`).join("")}</select></td>
+      <td>${sale}</td>${withNote?`
+      <td><div class="ldnote" title="${esc(l.note||"")}">${esc(l.note||"")}</div></td>`:""}</tr>`;
+}
 function renderLeads(){
   const nNew = LEADS.filter(l=>l.status==="nou" && lWork(l)).length;
   const nc=$("#navCntLead"); if(nc) nc.textContent = nNew||"";
@@ -4914,7 +4956,12 @@ function renderLeads(){
 
   // tabel
   const L = base.filter(l=> LF.st==="all" || (LF.st==="sale" ? lIsSale(l) : l.status===LF.st));
-  $("#lWrap").innerHTML = L.length ? `<div class="tscroll"><table class="ctable ltbl"><thead><tr>
+  const hasNote=L.some(l=>l.note);
+  $("#lView").querySelectorAll("button").forEach(b=>{ b.classList.toggle("on", b.dataset.v===LVIEW); b.onclick=()=>{ LVIEW=b.dataset.v; try{ localStorage.setItem("kh_leads_view",LVIEW); }catch(e){} renderLeads(); }; });
+  $("#lWrap").innerHTML = L.length && LVIEW==="c" ? `<div class="tscroll"><table class="ctable ltbl lc"><thead><tr>
+      <th>Primit</th><th>Client</th><th>Telefon</th><th class="lcw">Ce a scris</th><th>Formular</th><th>Consultant</th><th>Status</th><th title="${esc(L_SALE_TIP)}">${ic("lock",12)} Vânzare</th>${hasNote?"<th>Notă</th>":""}</tr></thead><tbody>
+    ${L.map(l=>lRowCompact(l, hasNote)).join("")}</tbody></table></div>`
+  : L.length ? `<div class="tscroll"><table class="ctable ltbl"><thead><tr>
       <th>Primit</th><th>Client</th><th>Formular</th><th>Consultant</th><th>Status</th><th title="${esc(L_SALE_TIP)}">${ic("lock",12)} Vânzare</th><th>Notă</th></tr></thead><tbody>
     ${L.map(l=>`<tr data-id="${esc(l.id)}" class="${l.status==='nou'?'lnew':''}">
       <td class="day">${lWhen(l.created_at)}</td>
