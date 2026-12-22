@@ -156,6 +156,7 @@
   .lobsbox b{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
   .ldnote{font-size:12px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #lSeg{flex-wrap:wrap}
+  #lSeg .lpct{font-size:11.5px;font-weight:600;color:var(--ok)}
   /* vedere compactă: un lead = un rând */
   .ltbl.lc{font-size:13px}
   .ltbl.lc th{padding:8px 7px;white-space:nowrap}
@@ -4899,6 +4900,8 @@ const lObsShort = t => t.split(/\n+/).map(x=>x.replace(/^Când vrea demo: doar s
   .replace("A mai văzut Thermomix funcționând: da","a văzut TM").replace("A mai văzut Thermomix funcționând: nu","n-a văzut TM").trim()).filter(Boolean).join(" · ");
 const L_FSHORT = { demo:"Demo", consultant:"Consultant", contact:"Contact" };
 const lWhenShort = ts => { if(!ts) return "—"; const d=new Date(ts), p=n=>String(n).padStart(2,"0"); return p(d.getDate())+"."+p(d.getMonth()+1)+" "+p(d.getHours())+":"+p(d.getMinutes()); };
+// procent din leadurile afișate; sub 1% nu se rotunjește la 0
+const lPct = (n,tot) => !tot||!n ? "0%" : n*100/tot<1 ? "<1%" : Math.round(n*100/tot)+"%";
 function lRowCompact(l, withNote){
   const t=lObs(l), s=l._sale, lock=lWhoLocked(l);
   const sale = lIsSale(l)
@@ -4941,7 +4944,7 @@ function renderLeads(){
     && (!LF.who || (LF.who==="__none" ? !l.assigned_to : String(l.assigned_to||"").toLowerCase()===LF.who))
     && (!q || [l.name,l.email,l.city,l.campaign,lCampLbl(l.campaign),l.note,l.message].join(" ").toLowerCase().includes(q) || (qd.length>=4 && String(l.phone||"").replace(/\D/g,"").includes(qd))));
   const cnt = k => k==="all" ? base.length : k==="sale" ? base.filter(lIsSale).length : base.filter(l=>l.status===k).length;
-  $("#lSeg").innerHTML = [["all","Toate"],...L_STATUS,["sale","Vândute"]].map(([k,t])=>`<button data-f="${k}" class="${LF.st===k?'on':''}">${k==="sale"?ic("lock",12)+" ":""}${t} <span class="day">${cnt(k)}</span></button>`).join("");
+  $("#lSeg").innerHTML = [["all","Toate"],...L_STATUS,["sale","Vândute"]].map(([k,t])=>`<button data-f="${k}" class="${LF.st===k?'on':''}">${k==="sale"?ic("lock",12)+" ":""}${t} <span class="day">${cnt(k)}</span>${k!=="all"&&base.length?` <span class="lpct" title="${cnt(k)} din ${base.length} leaduri${k==="sale"?" (un lead vândut se numără și la statusul lui)":""}">${lPct(cnt(k),base.length)}</span>`:""}</button>`).join("");
 
   // cifre
   const nB=base.length, nS=cnt("sale"), nDp=cnt("demo_programat"), nDf=cnt("demo_facut"), nN=cnt("nou"), nU=base.filter(l=>!l.assigned_to && lWork(l)).length;
